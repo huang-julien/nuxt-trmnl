@@ -27,7 +27,8 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest watch",
-    "test:types": "vue-tsc --noEmit && cd playground && vue-tsc --noEmit"
+    "test:types": "vue-tsc --noEmit && cd playground && vue-tsc --noEmit",
+    "storybook": "cd playground && storybook dev -p 6006"
   },
   "dependencies": {
     "@nuxt/kit": "^4.7.1",
@@ -41,10 +42,14 @@
     "@nuxt/module-builder": "^1.0.3",
     "@nuxt/schema": "^4.7.1",
     "@nuxt/test-utils": "^4.3.3",
+    "@nuxtjs/storybook": "https://pkg.pr.new/@nuxtjs/storybook@1235",
+    "@storybook-vue/nuxt": "https://pkg.pr.new/@storybook-vue/nuxt@1235",
+    "@storybook/addon-docs": "^11.0.7",
     "@types/node": "latest",
     "changelogen": "^0.6.2",
     "eslint": "^10.12.0",
     "nuxt": "^4.7.1",
+    "storybook": "^11.0.7",
     "typescript": "^6.0.3",
     "vitest": "^5.0.3",
     "vue-tsc": "^3.3.12"

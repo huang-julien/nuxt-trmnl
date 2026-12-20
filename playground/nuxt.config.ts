@@ -1,5 +1,5 @@
 export default defineNuxtConfig({
-  modules: ['my-module'],
+  modules: ['../src/module', '@nuxtjs/storybook'],
   devtools: { enabled: true },
   compatibilityDate: 'latest',
   trmnl: {},
