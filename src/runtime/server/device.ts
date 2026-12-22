@@ -1,4 +1,4 @@
-import { deriveSecret, getRequestHeader, getRequestHeaders, getRequestURL, useRuntimeConfig, useServerHooks } from 'nuxt/server'
+import { createError, deriveSecret, getRequestHeader, getRequestHeaders, getRequestURL, useRuntimeConfig, useServerHooks } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
 import { renderTrmnlScreen } from './render'
 import type { RenderedTrmnlScreen } from './render'
@@ -45,6 +45,7 @@ interface TrmnlRuntimeConfig {
   screen?: string
   refreshRate: number
   dashboardToken?: string
+  imagePath: string
 }
 
 export const trmnlConfig = () => (useRuntimeConfig() as unknown as { trmnl: TrmnlRuntimeConfig }).trmnl
@@ -118,7 +119,12 @@ export async function trmnlImageName(image: RenderedTrmnlScreen) {
   return [...hash.subarray(0, 12)].map(byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
-export const trmnlOrigin = (event: RequestEvent) => getRequestURL(event, { xForwardedHost: true, xForwardedProto: true }).origin
+export function trmnlImageUrl(event: RequestEvent, filename: string, query: string) {
+  const { imagePath } = trmnlConfig()
+  if (!imagePath) throw createError({ status: 500, statusText: 'nuxt-trmnl: the image route is off (`trmnl.imagePath: false`)' })
+  const { origin } = getRequestURL(event, { xForwardedHost: true, xForwardedProto: true })
+  return `${origin}${imagePath}/${filename}.png?${query}`
+}
 
 export interface TrmnlDeviceScreen {
   context: TrmnlDisplayContext

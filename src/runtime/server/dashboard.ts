@@ -1,6 +1,6 @@
 import { createError, defineHandler, getQuery } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
-import { same, sign, trmnlConfig, trmnlImageName, trmnlOrigin } from './device'
+import { same, sign, trmnlConfig, trmnlImageName, trmnlImageUrl } from './device'
 import { renderTrmnlScreen } from './render'
 import type { RenderedTrmnlScreen } from './render'
 import { trmnlImageResponse } from './response'
@@ -84,7 +84,7 @@ export function defineTrmnlRedirectHandler(callback?: TrmnlDashboardCallback) {
     if (options.props) query.set('p', JSON.stringify(options.props))
     query.set('sig', await sign('screen', payload(query)))
 
-    const url = `${trmnlOrigin(event)}/api/trmnl/image/${filename}.png?${query}`
+    const url = trmnlImageUrl(event, filename, query.toString())
     if (url.length > MAX_URL_LENGTH) throw createError({ status: 500, statusText: 'The props of this screen do not fit in an image URL' })
     return { filename, url, refresh_rate: options.refreshRate }
   })

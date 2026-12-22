@@ -57,7 +57,7 @@ describe('ssr', async () => {
       expect((await $fetch<{ filename: string }>('/api/display', { headers })).filename).toBe(display.filename)
 
       const url = new URL(display.image_url)
-      expect(url.pathname).toBe(`/api/trmnl/image/${display.filename}.png`)
+      expect(url.pathname).toBe(`/trmnl-images/${display.filename}.png`)
       const image = await fetch(url.pathname + url.search)
       expect(image.headers.get('content-type')).toBe('image/png')
       const png = new DataView(await image.arrayBuffer())
@@ -110,7 +110,7 @@ describe('ssr', async () => {
       const redirect = await $fetch<{ filename: string, url: string, refresh_rate: number }>('/redirect', { query: { token } })
       expect(redirect.refresh_rate).toBe(120)
       const url = new URL(redirect.url)
-      expect(url.pathname).toBe(`/api/trmnl/image/${redirect.filename}.png`)
+      expect(url.pathname).toBe(`/trmnl-images/${redirect.filename}.png`)
 
       const image = await fetch(url.pathname + url.search)
       expect(image.headers.get('content-length')).toBeTruthy()

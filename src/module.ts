@@ -49,6 +49,12 @@ export interface ModuleOptions {
    * Set it with `NUXT_TRMNL_DASHBOARD_TOKEN`.
    */
   dashboardToken?: string
+  /**
+   * Path of the route that serves the images `/api/display` and `defineTrmnlRedirectHandler()` link to.
+   * It answers only to the signed URLs they give out. `false` skips the route; `api` must be off then.
+   * @default '/api/trmnl/image'
+   */
+  imagePath: string | false
 }
 
 const SERVER_MODULES = ['nuxt/server', 'nitropack/runtime', 'nitro/runtime', 'h3']
@@ -64,6 +70,7 @@ export default defineNuxtModule<ModuleOptions>({
     dir: 'screens',
     api: true,
     setup: false,
+    imagePath: '/api/trmnl/image',
     refreshRate: 900,
   },
   async setup(options, nuxt) {
@@ -154,12 +161,20 @@ export default defineNuxtModule<ModuleOptions>({
       { name: 'fetchTrmnlCloudScreen', from: resolver.resolve('./runtime/server/cloud') },
     ])
 
+    const imagePath = options.imagePath ? `/${options.imagePath.replace(/^\/+|\/+$/g, '')}` : ''
+
     nuxt.options.runtimeConfig.trmnl = {
       screen: options.screen || scan()[0]?.replace(/\.vue$/, '') || '',
       refreshRate: options.refreshRate,
       dashboardToken: options.dashboardToken || '',
+      imagePath,
     }
-    addServerHandler({ route: '/api/trmnl/image/:name', method: 'get', handler: resolver.resolve('./runtime/server/api/image') })
+    if (imagePath) {
+      addServerHandler({ route: `${imagePath}/:name`, method: 'get', handler: resolver.resolve('./runtime/server/api/image') })
+    }
+    else if (options.api) {
+      throw new Error('[nuxt-trmnl] `/api/display` links to the image route. Set `trmnl.api: false` as well, or give `trmnl.imagePath` a path.')
+    }
 
     if (options.api) {
       addServerHandler({ route: '/api/display', method: 'get', handler: resolver.resolve('./runtime/server/api/display') })

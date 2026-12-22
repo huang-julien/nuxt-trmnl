@@ -5,6 +5,6 @@ export default defineNuxtConfig({
     MyModule,
   ],
   runtimeConfig: { appSecret: 'nuxt-trmnl-test-fixture-secret-0123456789' },
-  trmnl: { dashboardToken: 'dashboard-secret' },
   experimental: { viteEnvironmentApi: true },
+  trmnl: { dashboardToken: 'dashboard-secret', imagePath: 'trmnl-images/' },
 })

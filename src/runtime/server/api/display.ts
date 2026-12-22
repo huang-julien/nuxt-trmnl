@@ -1,5 +1,5 @@
 import { defineHandler } from 'nuxt/server'
-import { readTrmnlDeviceWithKey, renderTrmnlDeviceScreen, signTrmnlImageQuery, trmnlConfig, trmnlOrigin } from '../device'
+import { readTrmnlDeviceWithKey, renderTrmnlDeviceScreen, signTrmnlImageQuery, trmnlConfig, trmnlImageUrl } from '../device'
 
 export default defineHandler(async (event) => {
   const device = await readTrmnlDeviceWithKey(event)
@@ -14,7 +14,7 @@ export default defineHandler(async (event) => {
 
   return {
     status: 0,
-    image_url: screen.context.image?.url || `${trmnlOrigin(event)}/api/trmnl/image/${screen.filename}.png?${await signTrmnlImageQuery(device)}`,
+    image_url: screen.context.image?.url || trmnlImageUrl(event, screen.filename, await signTrmnlImageQuery(device)),
     filename: screen.filename,
     refresh_rate: screen.context.refreshRate,
     update_firmware: false,
