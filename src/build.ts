@@ -1,60 +1,133 @@
+import { relative } from 'node:path'
 import type { Nuxt } from '@nuxt/schema'
-import vue from '@vitejs/plugin-vue'
+import type { Plugin } from 'vite'
 
-const STYLE_RE = /[?&]vue&type=style/
+export const ENVIRONMENT = 'trmnl'
+const SCREENS_ID = 'virtual:nuxt-trmnl/screens'
+const STYLE_IMPORT_RE = /^import\s+(["'])([^"']+[?&]vue&type=style[^"']*)\1;?$/gm
 
-/**
- * Compiling `.vue` screens for the server is the one step with no portable Nuxt API,
- * so everything builder-specific lives in this file.
- */
-export function setupScreenCompiler(nuxt: Nuxt, options: { cssRegistry: string }) {
-  const stylePlugin = {
-    name: 'nuxt-trmnl:vue-style',
-    transform(code: string, id: string) {
-      if (!STYLE_RE.test(id)) return
-      return {
-        code: `import { registerTrmnlCss } from ${JSON.stringify(options.cssRegistry)}\nregisterTrmnlCss(${JSON.stringify(id.split('?')[0]!.replace(/\\/g, '/'))}, ${JSON.stringify(code)})`,
-        map: null,
-        // server bundlers tree-shake side-effect-only imports otherwise
-        moduleSideEffects: true,
-        // rolldown infers CSS from the `.css` id and refuses to bundle it
-        moduleType: 'js',
-      }
-    },
-  }
+const normalize = (path: string) => path.replace(/\\/g, '/')
 
-  // Called by the Nitro server builder, with rollup on Nitro v2 and rolldown on Nitro v3.
-  // A server built through a Vite environment would need a Vite plugin here instead.
-  nuxt.hook('nitro:config', (nitro) => {
-    nitro.rollupConfig ||= {} as NonNullable<typeof nitro.rollupConfig>
-    const existing = [nitro.rollupConfig!.plugins].flat().filter(Boolean)
-    nitro.rollupConfig!.plugins = [
-      forceSSR(vue({ isProduction: !nuxt.options.dev })),
-      stylePlugin,
-      ...existing,
-    ] as typeof nitro.rollupConfig.plugins
-
-    // the native Takumi binding cannot be bundled
-    nitro.externals ||= {}
-    nitro.externals.external = [...(nitro.externals.external || []), /@takumi-rs\/core/]
-  })
+export interface ScreenEnvironmentOptions {
+  /** Absolute path of the screens directory. */
+  dir: string
+  /** Lists the screen files. Called again whenever the virtual module is invalidated. */
+  scan: () => string[]
+  /** Module evaluated in the environment: renders a screen to HTML and CSS. */
+  entry: string
+  /** Module holding the CSS registry. */
+  cssRegistry: string
+  /** Where the production build of the environment is written. */
+  outDir: string
 }
 
 /**
- * `@vitejs/plugin-vue` only emits SSR render functions when told the build is SSR.
- * Rollup has no such flag, so it is forced here.
- * NOTE: this relies on the plugin's hook signature, which is not a public contract.
+ * Screens get a Vite environment of their own. It has its own module graph, so a screen
+ * cannot end up in the client bundle or in the app's SSR entry, and it is compiled by the
+ * app's own `@vitejs/plugin-vue`, as SSR, because the environment's consumer is a server.
  */
-function forceSSR(plugin: any) {
-  for (const hook of ['transform', 'load'] as const) {
-    const original = plugin[hook]
-    const handler = typeof original === 'function' ? original : original?.handler
-    if (!handler) continue
-    const wrapped = function (this: unknown, ...args: unknown[]) {
-      args[hook === 'transform' ? 2 : 1] = { ssr: true }
-      return handler.apply(this, args)
-    }
-    plugin[hook] = typeof original === 'function' ? wrapped : { ...original, handler: wrapped }
+export function screenEnvironmentPlugins(nuxt: Nuxt, options: ScreenEnvironmentOptions): Plugin[] {
+  const isScreenEnvironment = (environment: { name: string }) => environment.name === ENVIRONMENT
+
+  return [
+    {
+      name: 'nuxt-trmnl:environment',
+      config() {
+        return {
+          environments: {
+            [ENVIRONMENT]: {
+              consumer: 'server',
+              define: {
+                'import.meta.server': true,
+                'import.meta.client': false,
+                'import.meta.dev': nuxt.options.dev,
+              },
+              build: {
+                ssr: true,
+                outDir: options.outDir,
+                emptyOutDir: true,
+                copyPublicDir: false,
+                rolldownOptions: {
+                  input: { screens: options.entry },
+                  output: { entryFileNames: '[name].mjs', chunkFileNames: '[name]-[hash].mjs', format: 'module' },
+                },
+              },
+            },
+          },
+        }
+      },
+    },
+    {
+      name: 'nuxt-trmnl:screens',
+      applyToEnvironment: isScreenEnvironment,
+      resolveId(id) {
+        if (id === SCREENS_ID) return `\0${SCREENS_ID}`
+      },
+      load(id) {
+        if (id !== `\0${SCREENS_ID}`) return
+        return [
+          'export const screens = {',
+          ...options.scan().map(file => `  ${JSON.stringify(file.slice(0, -4))}: () => import(${JSON.stringify(`${options.dir}/${file}`)}),`),
+          '}',
+        ].join('\n')
+      },
+      // a screen was added or removed
+      configureServer(server) {
+        const invalidate = (file: string) => {
+          if (!normalize(file).startsWith(`${options.dir}/`) || !file.endsWith('.vue')) return
+          const graph = server.environments[ENVIRONMENT]?.moduleGraph
+          const mod = graph?.getModuleById(`\0${SCREENS_ID}`)
+          if (mod) graph!.invalidateModule(mod)
+        }
+        // Vite only watches its root, which is the app's source directory
+        server.watcher.add(options.dir)
+        server.watcher.on('add', invalidate).on('unlink', invalidate)
+      },
+    },
+    {
+      // Vite drops CSS from server builds. Each component's style imports are swapped for
+      // `?inline` ones and registered under the id plugin-vue adds to `ssrContext.modules`,
+      // so the renderer can pick the CSS of exactly the components a screen rendered.
+      name: 'nuxt-trmnl:style',
+      enforce: 'post',
+      applyToEnvironment: isScreenEnvironment,
+      transform(code, id) {
+        const [file, query] = normalize(id).split('?') as [string, string | undefined]
+        if (query || !file.endsWith('.vue')) return
+        return inlineStyles(code, normalize(relative(this.environment.config.root, file)), options.cssRegistry)
+      },
+    },
+  ]
+}
+
+export function clientStylePlugin(options: Pick<ScreenEnvironmentOptions, 'dir' | 'cssRegistry'>): Plugin {
+  return {
+    name: 'nuxt-trmnl:client-style',
+    enforce: 'post',
+    transform(code, id) {
+      const [file, query] = normalize(id).split('?') as [string, string | undefined]
+      if (query || !file.endsWith('.vue') || !file.startsWith(`${options.dir}/`)) return
+      return inlineStyles(code, file, options.cssRegistry)
+    },
   }
-  return plugin
+}
+
+function inlineStyles(code: string, key: string, cssRegistry: string) {
+  const imports: string[] = []
+  const rewritten = code.replace(STYLE_IMPORT_RE, (_match, _quote, specifier: string) => {
+    // `inline` has to come before `lang.css`: Vite detects CSS by how the id ends
+    imports.push(`import __trmnl_css_${imports.length} from ${JSON.stringify(specifier.replace(/&lang\./, '&inline&lang.'))}`)
+    return ''
+  })
+  if (!imports.length) return
+
+  return {
+    code: [
+      rewritten,
+      ...imports,
+      `import { registerTrmnlCss } from ${JSON.stringify(cssRegistry)}`,
+      `registerTrmnlCss(${JSON.stringify(key)}, [${imports.map((_, index) => `__trmnl_css_${index}`).join(', ')}].join('\\n'))`,
+    ].join('\n'),
+    map: null,
+  }
 }

@@ -1,15 +1,17 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import type { Component } from 'vue'
+import { renderTrmnlComponent } from '#trmnl/render'
 import { devices, type DeviceName } from './devices'
 
 const props = withDefaults(defineProps<{
-  /** File name of the screen in `screens/`, without `.vue`. */
-  screen: string
+  /** The screen component, imported from `screens/`. */
+  screen: Component
   /** Panel to imitate. */
   device?: DeviceName
   /** Bits per pixel. `device` uses the panel's own depth. */
   depth?: 'device' | 1 | 2 | 4
-  /** Props passed to the screen component on the server. */
+  /** Props passed to the screen component. */
   screenProps?: Record<string, unknown>
   /** Largest on-screen width of the panel, in CSS pixels. Larger panels are scaled down. */
   maxWidth?: number
@@ -22,40 +24,50 @@ const props = withDefaults(defineProps<{
   paper: true,
 })
 
-// The preview route is on Storybook's own origin: `nuxt dev` serves Storybook itself, and
-// `storybook dev` runs the Nuxt dev server alongside (framework option `server`, on by default).
-// STORYBOOK_TRMNL_ORIGIN points the stories at another Nuxt server instead.
-const origin = import.meta.env.STORYBOOK_TRMNL_ORIGIN || ''
-
 const panel = computed(() => devices[props.device])
 const depth = computed(() => props.depth === 'device' ? panel.value.depth : props.depth)
 const displayWidth = computed(() => Math.min(props.maxWidth, panel.value.width))
 
-// Bumped on every change so the browser never shows a stale render.
-const revision = ref(0)
-const state = ref<'loading' | 'ready' | 'error'>('loading')
+const src = ref<string>()
+const info = ref<{ bytes: number, ms: number }>()
+const error = shallowRef<unknown>()
+let run = 0
 
-const src = computed(() => {
-  const query = new URLSearchParams({
-    width: String(panel.value.width),
-    height: String(panel.value.height),
-    depth: String(depth.value),
-    dpr: String(panel.value.devicePixelRatio),
-    r: String(revision.value),
-  })
-  if (props.screenProps && Object.keys(props.screenProps).length) {
-    query.set('props', JSON.stringify(props.screenProps))
+async function renderScreen() {
+  const current = ++run
+  const started = performance.now()
+  try {
+    const { data } = await renderTrmnlComponent(props.screen, {
+      width: panel.value.width,
+      height: panel.value.height,
+      depth: depth.value,
+      devicePixelRatio: panel.value.devicePixelRatio,
+      props: props.screenProps,
+    })
+    // a newer render started while this one ran
+    if (current !== run) return
+    release()
+    src.value = URL.createObjectURL(new Blob([data], { type: 'image/png' }))
+    info.value = { bytes: data.byteLength, ms: Math.round(performance.now() - started) }
+    error.value = undefined
   }
-  return `${origin}/__trmnl__/${encodeURIComponent(props.screen)}.png?${query}`
-})
-
-watch(src, () => {
-  state.value = 'loading'
-})
-
-function refresh() {
-  revision.value++
+  catch (cause) {
+    if (current !== run) return
+    console.error(cause)
+    error.value = cause
+  }
 }
+
+function release() {
+  if (src.value) URL.revokeObjectURL(src.value)
+}
+
+watch(
+  () => [props.screen, props.device, depth.value, JSON.stringify(props.screenProps)],
+  renderScreen,
+  { immediate: true },
+)
+onBeforeUnmount(release)
 </script>
 
 <template>
@@ -70,25 +82,27 @@ function refresh() {
         :style="{ aspectRatio: `${panel.width} / ${panel.height}` }"
       >
         <img
+          v-if="src"
           :src="src"
-          :alt="`${screen} on ${panel.label}`"
+          :alt="`Screen on ${panel.label}`"
           :class="{ pixelated: displayWidth === panel.width }"
-          @load="state = 'ready'"
-          @error="state = 'error'"
         >
         <p
-          v-if="state === 'error'"
+          v-if="error"
           class="error"
         >
-          Could not render “{{ screen }}”. Check the Storybook terminal: the Nuxt server answers the preview route.
+          Could not render the screen: {{ error instanceof Error ? error.message : error }}
         </p>
       </div>
     </div>
     <figcaption>
-      <span>{{ panel.label }} · {{ panel.width }}×{{ panel.height }} · {{ depth }}-bit ({{ 2 ** depth }} levels)</span>
+      <span>
+        {{ panel.label }} · {{ panel.width }}×{{ panel.height }} · {{ depth }}-bit ({{ 2 ** depth }} levels)
+        <template v-if="info"> · {{ info.bytes.toLocaleString('en') }} bytes · {{ info.ms }} ms</template>
+      </span>
       <button
         type="button"
-        @click="refresh"
+        @click="renderScreen"
       >
         Re-render
       </button>

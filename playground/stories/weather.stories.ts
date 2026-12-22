@@ -1,4 +1,5 @@
 import preview from '../.storybook/preview'
+import Weather from '../screens/weather.vue'
 import TrmnlDevice from './TrmnlDevice.vue'
 import { devices } from './devices'
 
@@ -6,7 +7,7 @@ const meta = preview.meta({
   title: 'Screens/Weather',
   component: TrmnlDevice,
   args: {
-    screen: 'weather',
+    screen: Weather,
     device: 'og-2bit',
     depth: 'device',
     paper: true,

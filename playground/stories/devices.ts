@@ -1,7 +1,3 @@
-/**
- * Panels the simulator can imitate.
- * `width` and `height` are physical pixels, `depth` is bits per pixel.
- */
 export const devices = {
   'og': { label: 'TRMNL OG (1-bit)', width: 800, height: 480, depth: 1, devicePixelRatio: 1 },
   'og-2bit': { label: 'TRMNL OG (2-bit)', width: 800, height: 480, depth: 2, devicePixelRatio: 1 },

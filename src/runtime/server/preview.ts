@@ -34,6 +34,7 @@ export default defineHandler(async (event) => {
     depth,
     devicePixelRatio: number(query.dpr),
     props,
+    event,
   })
   if (!result) throw createError({ status: 404, statusText: 'Unknown TRMNL screen' })
 
