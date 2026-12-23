@@ -43,11 +43,16 @@ export interface ModuleOptions {
   /**
    * Screens `/api/display` goes through, one per call and per device, in place of `screen`:
    * a screen name, `{ screen, props, refreshRate }`, or `{ cloud: true }` for the next screen of a TRMNL dashboard.
-   * `{ cloud: true }` reads the dashboard with `runtimeConfig.trmnl.cloudApiKey` (`NUXT_TRMNL_CLOUD_API_KEY`), the API key of the device on trmnl.com.
+   * `{ cloud: true }` reads the dashboard with the `cloudApiKey` option.
    * A `trmnl:playlist` hook can give a device a list of its own.
    * @example ['weather', { screen: 'agenda', refreshRate: 300 }, { cloud: true }]
    */
   playlist?: TrmnlPlaylistItem[]
+  /**
+   * API key of the device on trmnl.com whose dashboard `{ cloud: true }` playlist items show.
+   * A shortcut for `runtimeConfig.trmnl.cloudApiKey`: set either, or `NUXT_TRMNL_CLOUD_API_KEY`.
+   */
+  cloudApiKey?: string
   /**
    * Seconds a device sleeps between two `/api/display` calls.
    * @default 900
@@ -178,7 +183,7 @@ export default defineNuxtModule<ModuleOptions>({
       refreshRate: options.refreshRate,
       dashboardToken: options.dashboardToken || '',
       playlist: options.playlist || [],
-      cloudApiKey: (nuxt.options.runtimeConfig.trmnl as { cloudApiKey?: string } | undefined)?.cloudApiKey || '',
+      cloudApiKey: options.cloudApiKey || (nuxt.options.runtimeConfig.trmnl as { cloudApiKey?: string } | undefined)?.cloudApiKey || '',
       imagePath,
     }
     if (imagePath) {

@@ -14,7 +14,7 @@ export interface TrmnlPlaylistScreen {
 export interface TrmnlPlaylistCloud {
   /**
    * The next screen of the playlist of a device on the TRMNL dashboard.
-   * `true` reads it with `runtimeConfig.trmnl.cloudApiKey` (`NUXT_TRMNL_CLOUD_API_KEY`), a string is the API key of another device.
+   * `true` reads it with the module's `cloudApiKey` option or `runtimeConfig.trmnl.cloudApiKey` (`NUXT_TRMNL_CLOUD_API_KEY`), a string is the API key of another device.
    */
   cloud: true | string
   /** Seconds this screen stays on the device. @default what the dashboard asks for */
@@ -63,7 +63,7 @@ async function apply(context: TrmnlDisplayContext, item: TrmnlPlaylistItem, conf
 
   const apiKey = item.cloud === true ? config.cloudApiKey : item.cloud
   if (!apiKey) {
-    if (!warned) console.warn('[nuxt-trmnl] `runtimeConfig.trmnl.cloudApiKey` is not set (`NUXT_TRMNL_CLOUD_API_KEY`): `{ cloud: true }` playlist items are skipped.')
+    if (!warned) console.warn('[nuxt-trmnl] `trmnl.cloudApiKey` is not set (`NUXT_TRMNL_CLOUD_API_KEY`): `{ cloud: true }` playlist items are skipped.')
     warned = true
     return false
   }
