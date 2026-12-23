@@ -6,8 +6,10 @@ import { addServerHandler, addServerImports, addServerTemplate, addVitePlugin, c
 import { ENVIRONMENT, clientStylePlugin, screenEnvironmentPlugins } from './build'
 import { createDevBridge } from './dev-bridge'
 import type { TrmnlServerHooks } from './runtime/server/device'
+import type { TrmnlPlaylistItem } from './runtime/server/playlist'
 
 export type { TrmnlDevice, TrmnlDisplayContext, TrmnlLogContext, TrmnlServerHooks } from './runtime/server/device'
+export type { TrmnlPlaylistCloud, TrmnlPlaylistContext, TrmnlPlaylistItem, TrmnlPlaylistScreen } from './runtime/server/playlist'
 
 declare module 'nuxt/schema' {
   // eslint-disable-next-line @typescript-eslint/no-empty-object-type
@@ -38,6 +40,14 @@ export interface ModuleOptions {
    * @default the first screen of `dir`
    */
   screen?: string
+  /**
+   * Screens `/api/display` goes through, one per call and per device, in place of `screen`:
+   * a screen name, `{ screen, props, refreshRate }`, or `{ cloud: true }` for the next screen of a TRMNL dashboard.
+   * `{ cloud: true }` reads the dashboard with `runtimeConfig.trmnl.cloudApiKey` (`NUXT_TRMNL_CLOUD_API_KEY`), the API key of the device on trmnl.com.
+   * A `trmnl:playlist` hook can give a device a list of its own.
+   * @example ['weather', { screen: 'agenda', refreshRate: 300 }, { cloud: true }]
+   */
+  playlist?: TrmnlPlaylistItem[]
   /**
    * Seconds a device sleeps between two `/api/display` calls.
    * @default 900
@@ -167,6 +177,8 @@ export default defineNuxtModule<ModuleOptions>({
       screen: options.screen || scan()[0]?.replace(/\.vue$/, '') || '',
       refreshRate: options.refreshRate,
       dashboardToken: options.dashboardToken || '',
+      playlist: options.playlist || [],
+      cloudApiKey: (nuxt.options.runtimeConfig.trmnl as { cloudApiKey?: string } | undefined)?.cloudApiKey || '',
       imagePath,
     }
     if (imagePath) {

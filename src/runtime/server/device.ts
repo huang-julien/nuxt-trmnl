@@ -2,6 +2,8 @@ import { createError, deriveSecret, getRequestHeader, getRequestHeaders, getRequ
 import type { RequestEvent } from 'nuxt/server'
 import { renderTrmnlScreen } from './render'
 import type { RenderedTrmnlScreen } from './render'
+import { applyTrmnlPlaylist } from './playlist'
+import type { TrmnlPlaylistContext, TrmnlPlaylistItem } from './playlist'
 
 export interface TrmnlDevice {
   /** MAC address, from the `ID` header. */
@@ -37,6 +39,9 @@ export interface TrmnlLogContext {
 }
 
 export interface TrmnlServerHooks {
+  /** Change `context.playlist` to give a device a playlist of its own. */
+  'trmnl:playlist': (context: TrmnlPlaylistContext, event: RequestEvent) => void | Promise<void>
+  /** Runs once the playlist has picked a screen: what it sets on `context` wins. */
   'trmnl:display': (context: TrmnlDisplayContext, event: RequestEvent) => void | Promise<void>
   'trmnl:log': (context: TrmnlLogContext, event: RequestEvent) => void | Promise<void>
 }
@@ -46,6 +51,8 @@ interface TrmnlRuntimeConfig {
   refreshRate: number
   dashboardToken?: string
   imagePath: string
+  playlist?: TrmnlPlaylistItem[]
+  cloudApiKey?: string
 }
 
 export const trmnlConfig = () => (useRuntimeConfig() as unknown as { trmnl: TrmnlRuntimeConfig }).trmnl
@@ -142,7 +149,8 @@ export const takeTrmnlDeviceScreen = (id: string, filename: string) => {
   return screen?.filename === filename ? screen : undefined
 }
 
-export async function renderTrmnlDeviceScreen(device: TrmnlDevice, event: RequestEvent): Promise<TrmnlDeviceScreen | null> {
+/** `advance` moves the device to the next item of its playlist: on for `/api/display`, off to render its image again. */
+export async function renderTrmnlDeviceScreen(device: TrmnlDevice, event: RequestEvent, advance = false): Promise<TrmnlDeviceScreen | null> {
   const config = trmnlConfig()
   const context: TrmnlDisplayContext = {
     device,
@@ -151,6 +159,9 @@ export async function renderTrmnlDeviceScreen(device: TrmnlDevice, event: Reques
     depth: 2,
     devicePixelRatio: 1,
   }
+  const playlist: TrmnlPlaylistContext = { device, playlist: [...(config.playlist || [])] }
+  await trmnlHooks().callHook('trmnl:playlist', playlist, event)
+  await applyTrmnlPlaylist(context, playlist.playlist, config, advance)
   await trmnlHooks().callHook('trmnl:display', context, event)
   if (context.image) return { context, filename: context.image.filename }
 

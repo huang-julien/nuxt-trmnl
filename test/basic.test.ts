@@ -75,6 +75,28 @@ describe('ssr', async () => {
       expect(display).toMatchObject({ status: 0, image_url: 'https://example.com/cloud.png', filename: 'cloud' })
     })
 
+    it('goes through the playlist, one item per call and per device', async () => {
+      const { api_key } = await setup()
+      const headers = { 'ID': ID, 'Access-Token': api_key, 'Model': 'playlist' }
+      const display = () => $fetch<{ image_url: string, filename: string, refresh_rate: number }>('/api/display', { headers })
+      const shown = [await display(), await display(), await display()]
+
+      // The first item depends on the clock, the order does not.
+      const cloud = shown.findIndex(item => item.filename === 'next')
+      const [hello, second] = [shown[(cloud + 1) % 3]!, shown[(cloud + 2) % 3]!]
+      expect(shown[cloud]).toMatchObject({ image_url: 'https://example.com/next.png', refresh_rate: 1800 })
+      expect(hello.refresh_rate).toBe(900)
+      expect(second.refresh_rate).toBe(30)
+      expect(second.filename).not.toBe(hello.filename)
+      expect((await display()).filename).toBe(shown[0]!.filename)
+
+      // Fetching the image does not move the playlist.
+      const next = [await display(), await display()].find(item => item.filename !== 'next')!
+      const url = new URL(next.image_url)
+      expect((await fetch(url.pathname + url.search)).status).toBe(200)
+      expect((await fetch(url.pathname + url.search)).status).toBe(200)
+    })
+
     it('reads a screen from a TRMNL display api', async () => {
       const cloud = (key: string) => $fetch<{ screen: unknown }>('/cloud', { query: { key } })
       expect((await cloud('cloud-key')).screen).toEqual({ url: 'https://example.com/cloud.png', filename: 'cloud', refreshRate: 1800 })

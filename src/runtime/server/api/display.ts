@@ -6,9 +6,9 @@ export default defineHandler(async (event) => {
   // 202 is "not registered" to the firmware. 500 would make it erase its Wi-Fi settings.
   if (!device) return { status: 202 }
 
-  const screen = await renderTrmnlDeviceScreen(device, event)
+  const screen = await renderTrmnlDeviceScreen(device, event, true)
   if (!screen) {
-    console.error(`[nuxt-trmnl] No screen to show on ${device.id}. Set \`trmnl.screen\` or \`context.screen\` in a \`trmnl:display\` hook.`)
+    console.error(`[nuxt-trmnl] No screen to show on ${device.id}. Set \`trmnl.screen\`, \`trmnl.playlist\` or \`context.screen\` in a \`trmnl:display\` hook.`)
     return { status: 0, refresh_rate: trmnlConfig().refreshRate }
   }
 
