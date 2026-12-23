@@ -21,17 +21,25 @@ export interface TrmnlDashboardScreen {
 }
 
 /** Return `false` to refuse the request. */
-// eslint-disable-next-line @typescript-eslint/no-invalid-void-type
-export type TrmnlDashboardCallback = (event: RequestEvent) => TrmnlDashboardScreen | false | void | Promise<TrmnlDashboardScreen | false | void>
+export type TrmnlDashboardCallback = (
+  event: RequestEvent,
+) => TrmnlDashboardScreen | false | void | Promise<TrmnlDashboardScreen | false | void>
 
 let warned = false
 
-type ResolvedScreen = Required<Omit<TrmnlDashboardScreen, 'props'>> & Pick<TrmnlDashboardScreen, 'props'>
+type ResolvedScreen = Required<Omit<TrmnlDashboardScreen, 'props'>> &
+  Pick<TrmnlDashboardScreen, 'props'>
 
-async function resolve(event: RequestEvent, callback?: TrmnlDashboardCallback): Promise<ResolvedScreen> {
+async function resolve(
+  event: RequestEvent,
+  callback?: TrmnlDashboardCallback,
+): Promise<ResolvedScreen> {
   const { dashboardToken, screen, refreshRate } = trmnlConfig()
   if (!dashboardToken) {
-    if (!warned) console.warn('[nuxt-trmnl] `trmnl.dashboardToken` is not set (`NUXT_TRMNL_DASHBOARD_TOKEN`): requests from the TRMNL dashboard are refused.')
+    if (!warned)
+      console.warn(
+        '[nuxt-trmnl] `trmnl.dashboardToken` is not set (`NUXT_TRMNL_DASHBOARD_TOKEN`): requests from the TRMNL dashboard are refused.',
+      )
     warned = true
     throw createError({ status: 404 })
   }
@@ -40,10 +48,19 @@ async function resolve(event: RequestEvent, callback?: TrmnlDashboardCallback): 
 
   const result = await callback?.(event)
   if (result === false) throw createError({ status: 404 })
-  return { width: 800, height: 480, depth: 1, devicePixelRatio: 1, refreshRate, ...result, screen: result?.screen || screen || '' }
+  return {
+    width: 800,
+    height: 480,
+    depth: 1,
+    devicePixelRatio: 1,
+    refreshRate,
+    ...result,
+    screen: result?.screen || screen || '',
+  }
 }
 
-const render = (options: ResolvedScreen, event: RequestEvent) => renderTrmnlScreen(options.screen, { ...options, event })
+const render = (options: ResolvedScreen, event: RequestEvent) =>
+  renderTrmnlScreen(options.screen, { ...options, event })
 
 /**
  * The image of a screen, for the URL of TRMNL's Alias plugin: `https://<host>/<route>?token=<trmnl.dashboardToken>`.
@@ -60,7 +77,12 @@ const URL_LIFETIME = 24 * 60 * 60
 // The firmware keeps the image URL in a 1024-byte buffer.
 const MAX_URL_LENGTH = 1000
 
-const payload = (query: URLSearchParams) => [...query].filter(([name]) => name !== 'sig').sort(([a], [b]) => a < b ? -1 : 1).map(pair => pair.join('=')).join('&')
+const payload = (query: URLSearchParams) =>
+  [...query]
+    .filter(([name]) => name !== 'sig')
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map((pair) => pair.join('='))
+    .join('&')
 
 /**
  * The JSON TRMNL's Redirect plugin polls: `https://<host>/<route>?token=<trmnl.dashboardToken>`.
@@ -85,12 +107,19 @@ export function defineTrmnlRedirectHandler(callback?: TrmnlDashboardCallback) {
     query.set('sig', await sign('screen', payload(query)))
 
     const url = trmnlImageUrl(event, filename, query.toString())
-    if (url.length > MAX_URL_LENGTH) throw createError({ status: 500, statusText: 'The props of this screen do not fit in an image URL' })
+    if (url.length > MAX_URL_LENGTH)
+      throw createError({
+        status: 500,
+        statusText: 'The props of this screen do not fit in an image URL',
+      })
     return { filename, url, refresh_rate: options.refreshRate }
   })
 }
 
-export async function renderTrmnlSignedScreen(values: Record<string, unknown>, event: RequestEvent): Promise<RenderedTrmnlScreen | null> {
+export async function renderTrmnlSignedScreen(
+  values: Record<string, unknown>,
+  event: RequestEvent,
+): Promise<RenderedTrmnlScreen | null> {
   const query = new URLSearchParams()
   for (const [name, value] of Object.entries(values)) {
     if (typeof value !== 'string') return null

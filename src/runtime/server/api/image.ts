@@ -16,7 +16,8 @@ export default defineHandler(async (event) => {
 
   const filename = (getRouterParam(event, 'name') || '').replace(/\.png$/, '')
   // Another instance may have answered /api/display: render again then.
-  const screen = takeTrmnlDeviceScreen(device.id, filename) || await renderTrmnlDeviceScreen(device, event)
+  const screen =
+    takeTrmnlDeviceScreen(device.id, filename) || (await renderTrmnlDeviceScreen(device, event))
   if (!screen?.image) throw createError({ status: 404 })
 
   return trmnlImageResponse(screen.image)

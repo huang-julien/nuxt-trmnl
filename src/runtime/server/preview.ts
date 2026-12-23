@@ -22,8 +22,7 @@ export default defineHandler(async (event) => {
   if (typeof query.props === 'string') {
     try {
       props = JSON.parse(query.props)
-    }
-    catch {
+    } catch {
       throw createError({ status: 400, statusText: 'props must be a JSON object' })
     }
   }

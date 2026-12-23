@@ -1,5 +1,5 @@
 export default defineNuxtConfig({
-  modules: ['./src/module', ],
+  modules: ['./src/module'],
   devtools: { enabled: true },
   compatibilityDate: 'latest',
   experimental: { viteEnvironmentApi: true },

@@ -23,15 +23,16 @@ export async function createDevBridge() {
 
       let body = ''
       for await (const chunk of req) body += chunk
-      const result = await (await vite).environments[ENVIRONMENT]!.hot.handleInvoke(JSON.parse(body))
+      const result = await (
+        await vite
+      ).environments[ENVIRONMENT]!.hot.handleInvoke(JSON.parse(body))
       res.setHeader('content-type', 'application/json')
       res.end(JSON.stringify(result))
-    }
-    catch (error) {
+    } catch (error) {
       res.writeHead(500).end(String(error))
     }
   })
-  await new Promise<void>(resolve => http.listen(0, '127.0.0.1', resolve))
+  await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
 
   const plugin: Plugin = {
     name: 'nuxt-trmnl:dev-bridge',
@@ -48,6 +49,6 @@ export async function createDevBridge() {
   return {
     url: `http://127.0.0.1:${(http.address() as AddressInfo).port}/${token}`,
     plugin,
-    close: () => new Promise<void>(resolve => http.close(() => resolve())),
+    close: () => new Promise<void>((resolve) => http.close(() => resolve())),
   }
 }

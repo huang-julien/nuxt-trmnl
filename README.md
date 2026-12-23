@@ -56,7 +56,7 @@ That's it! You can now use My Module in your Nuxt app ✨
   # Build the playground
   npm run dev:build
   
-  # Run ESLint
+  # Run oxlint
   npm run lint
   
   # Run Vitest

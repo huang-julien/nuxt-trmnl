@@ -7,4 +7,9 @@ export type { TrmnlDashboardCallback, TrmnlDashboardScreen } from './dashboard'
 export { fetchTrmnlCloudScreen } from './cloud'
 export type { FetchTrmnlCloudScreenOptions, TrmnlCloudScreen } from './cloud'
 export type { TrmnlDevice, TrmnlDisplayContext, TrmnlLogContext } from './device'
-export type { TrmnlPlaylistCloud, TrmnlPlaylistContext, TrmnlPlaylistItem, TrmnlPlaylistScreen } from './playlist'
+export type {
+  TrmnlPlaylistCloud,
+  TrmnlPlaylistContext,
+  TrmnlPlaylistItem,
+  TrmnlPlaylistScreen,
+} from './playlist'

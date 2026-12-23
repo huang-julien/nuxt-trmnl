@@ -16,7 +16,7 @@ describe('ssr', async () => {
     const response = await fetch('/screen')
     expect(response.headers.get('content-type')).toBe('image/png')
     const png = new DataView(await response.arrayBuffer())
-    expect(png.getUint32(0)).toBe(0x89504E47) // PNG signature
+    expect(png.getUint32(0)).toBe(0x89504e47) // PNG signature
     expect(png.getUint32(16)).toBe(800) // IHDR width
     expect(png.getUint32(20)).toBe(480) // IHDR height
     expect(png.getUint8(24)).toBe(2) // bit depth
@@ -30,7 +30,10 @@ describe('ssr', async () => {
 
   describe('device api', () => {
     const ID = 'AA:BB:CC:DD:EE:FF'
-    const setup = () => $fetch<{ status: number, api_key: string, friendly_id: string }>('/api/setup', { headers: { ID } })
+    const setup = () =>
+      $fetch<{ status: number; api_key: string; friendly_id: string }>('/api/setup', {
+        headers: { ID },
+      })
 
     it('registers a device and gives it a stable key', async () => {
       const first = await setup()
@@ -39,22 +42,34 @@ describe('ssr', async () => {
       expect(first.friendly_id).toMatch(/^[0-9A-F]{6}$/)
       expect(await setup()).toEqual(first)
       expect((await $fetch<{ status: number }>('/api/setup')).status).toBe(404)
-      expect((await $fetch<{ status: number }>('/api/setup', { headers: { ID: '00:00:00:00:00:00' } })).status).toBe(404)
+      expect(
+        (await $fetch<{ status: number }>('/api/setup', { headers: { ID: '00:00:00:00:00:00' } }))
+          .status,
+      ).toBe(404)
     })
 
     it('answers 202 on /api/display without the device key', async () => {
       expect(await $fetch('/api/display', { headers: { ID } })).toEqual({ status: 202 })
-      expect(await $fetch('/api/display', { headers: { 'ID': ID, 'Access-Token': 'nope' } })).toEqual({ status: 202 })
+      expect(await $fetch('/api/display', { headers: { ID: ID, 'Access-Token': 'nope' } })).toEqual(
+        { status: 202 },
+      )
     })
 
     it('renders the screen at the device size behind a signed url', async () => {
       const { api_key } = await setup()
-      const headers = { 'ID': ID, 'Access-Token': api_key, 'Width': '400', 'Height': '300', 'Model': 'x' }
-      const display = await $fetch<{ status: number, image_url: string, filename: string, refresh_rate: number }>('/api/display', { headers })
+      const headers = { ID: ID, 'Access-Token': api_key, Width: '400', Height: '300', Model: 'x' }
+      const display = await $fetch<{
+        status: number
+        image_url: string
+        filename: string
+        refresh_rate: number
+      }>('/api/display', { headers })
       expect(display.status).toBe(0)
       expect(display.refresh_rate).toBe(60)
       expect(display.filename).toMatch(/^[0-9a-f]{24}$/)
-      expect((await $fetch<{ filename: string }>('/api/display', { headers })).filename).toBe(display.filename)
+      expect((await $fetch<{ filename: string }>('/api/display', { headers })).filename).toBe(
+        display.filename,
+      )
 
       const url = new URL(display.image_url)
       expect(url.pathname).toBe(`/trmnl-images/${display.filename}.png`)
@@ -71,27 +86,39 @@ describe('ssr', async () => {
 
     it('shows an image served elsewhere when the hook gives one', async () => {
       const { api_key } = await setup()
-      const display = await $fetch<{ image_url: string, filename: string }>('/api/display', { headers: { 'ID': ID, 'Access-Token': api_key, 'Model': 'cloud' } })
-      expect(display).toMatchObject({ status: 0, image_url: 'https://example.com/cloud.png', filename: 'cloud' })
+      const display = await $fetch<{ image_url: string; filename: string }>('/api/display', {
+        headers: { ID: ID, 'Access-Token': api_key, Model: 'cloud' },
+      })
+      expect(display).toMatchObject({
+        status: 0,
+        image_url: 'https://example.com/cloud.png',
+        filename: 'cloud',
+      })
     })
 
     it('goes through the playlist, one item per call and per device', async () => {
       const { api_key } = await setup()
-      const headers = { 'ID': ID, 'Access-Token': api_key, 'Model': 'playlist' }
-      const display = () => $fetch<{ image_url: string, filename: string, refresh_rate: number }>('/api/display', { headers })
+      const headers = { ID: ID, 'Access-Token': api_key, Model: 'playlist' }
+      const display = () =>
+        $fetch<{ image_url: string; filename: string; refresh_rate: number }>('/api/display', {
+          headers,
+        })
       const shown = [await display(), await display(), await display()]
 
       // The first item depends on the clock, the order does not.
-      const cloud = shown.findIndex(item => item.filename === 'next')
+      const cloud = shown.findIndex((item) => item.filename === 'next')
       const [hello, second] = [shown[(cloud + 1) % 3]!, shown[(cloud + 2) % 3]!]
-      expect(shown[cloud]).toMatchObject({ image_url: 'https://example.com/next.png', refresh_rate: 1800 })
+      expect(shown[cloud]).toMatchObject({
+        image_url: 'https://example.com/next.png',
+        refresh_rate: 1800,
+      })
       expect(hello.refresh_rate).toBe(900)
       expect(second.refresh_rate).toBe(30)
       expect(second.filename).not.toBe(hello.filename)
       expect((await display()).filename).toBe(shown[0]!.filename)
 
       // Fetching the image does not move the playlist.
-      const next = [await display(), await display()].find(item => item.filename !== 'next')!
+      const next = [await display(), await display()].find((item) => item.filename !== 'next')!
       const url = new URL(next.image_url)
       expect((await fetch(url.pathname + url.search)).status).toBe(200)
       expect((await fetch(url.pathname + url.search)).status).toBe(200)
@@ -99,13 +126,21 @@ describe('ssr', async () => {
 
     it('reads a screen from a TRMNL display api', async () => {
       const cloud = (key: string) => $fetch<{ screen: unknown }>('/cloud', { query: { key } })
-      expect((await cloud('cloud-key')).screen).toEqual({ url: 'https://example.com/cloud.png', filename: 'cloud', refreshRate: 1800 })
+      expect((await cloud('cloud-key')).screen).toEqual({
+        url: 'https://example.com/cloud.png',
+        filename: 'cloud',
+        refreshRate: 1800,
+      })
       expect((await cloud('nope')).screen).toBeNull()
     })
 
     it('accepts device logs', async () => {
       const { api_key } = await setup()
-      const response = await fetch('/api/log', { method: 'POST', headers: { 'ID': ID, 'Access-Token': api_key, 'content-type': 'application/json' }, body: JSON.stringify({ logs: [{ message: 'hi' }] }) })
+      const response = await fetch('/api/log', {
+        method: 'POST',
+        headers: { ID: ID, 'Access-Token': api_key, 'content-type': 'application/json' },
+        body: JSON.stringify({ logs: [{ message: 'hi' }] }),
+      })
       expect(response.status).toBe(204)
     })
   })
@@ -129,7 +164,10 @@ describe('ssr', async () => {
     })
 
     it('answers the Redirect plugin with a signed image url', async () => {
-      const redirect = await $fetch<{ filename: string, url: string, refresh_rate: number }>('/redirect', { query: { token } })
+      const redirect = await $fetch<{ filename: string; url: string; refresh_rate: number }>(
+        '/redirect',
+        { query: { token } },
+      )
       expect(redirect.refresh_rate).toBe(120)
       const url = new URL(redirect.url)
       expect(url.pathname).toBe(`/trmnl-images/${redirect.filename}.png`)

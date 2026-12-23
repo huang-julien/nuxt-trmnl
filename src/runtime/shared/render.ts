@@ -16,7 +16,10 @@ export type { RenderedTrmnlScreen }
  * Render a screen component to an e-ink PNG, in a browser (Storybook).
  * On the server, screens are rendered through the `trmnl` Vite environment instead.
  */
-export async function renderTrmnlComponent(component: Component, options: RenderTrmnlScreenOptions = {}): Promise<RenderedTrmnlScreen> {
+export async function renderTrmnlComponent(
+  component: Component,
+  options: RenderTrmnlScreenOptions = {},
+): Promise<RenderedTrmnlScreen> {
   const context: { modules?: Set<string> } = {}
   const html = await renderToString(createSSRApp(component, options.props), context)
   return rasterizeTrmnlHtml(html, getTrmnlCss(context.modules), options)

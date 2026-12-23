@@ -43,15 +43,26 @@ const MAX_POSITIONS = 1024
 
 let warned = false
 
-const isCloud = (item: TrmnlPlaylistItem): item is TrmnlPlaylistCloud => typeof item === 'object' && 'cloud' in item
+const isCloud = (item: TrmnlPlaylistItem): item is TrmnlPlaylistCloud =>
+  typeof item === 'object' && 'cloud' in item
 
 function clockIndex(items: TrmnlPlaylistItem[], config: PlaylistConfig) {
-  const rates = items.map(item => (typeof item === 'object' && item.refreshRate) || config.refreshRate || 900)
+  const rates = items.map(
+    (item) => (typeof item === 'object' && item.refreshRate) || config.refreshRate || 900,
+  )
   let time = (Date.now() / 1000) % rates.reduce((sum, rate) => sum + rate, 0)
-  return Math.max(0, rates.findIndex(rate => (time -= rate) < 0))
+  return Math.max(
+    0,
+    rates.findIndex((rate) => (time -= rate) < 0),
+  )
 }
 
-async function apply(context: TrmnlDisplayContext, item: TrmnlPlaylistItem, config: PlaylistConfig, advance: boolean) {
+async function apply(
+  context: TrmnlDisplayContext,
+  item: TrmnlPlaylistItem,
+  config: PlaylistConfig,
+  advance: boolean,
+) {
   if (typeof item === 'string') {
     context.screen = item
     return true
@@ -63,26 +74,37 @@ async function apply(context: TrmnlDisplayContext, item: TrmnlPlaylistItem, conf
 
   const apiKey = item.cloud === true ? config.cloudApiKey : item.cloud
   if (!apiKey) {
-    if (!warned) console.warn('[nuxt-trmnl] `trmnl.cloudApiKey` is not set (`NUXT_TRMNL_CLOUD_API_KEY`): `{ cloud: true }` playlist items are skipped.')
+    if (!warned)
+      console.warn(
+        '[nuxt-trmnl] `trmnl.cloudApiKey` is not set (`NUXT_TRMNL_CLOUD_API_KEY`): `{ cloud: true }` playlist items are skipped.',
+      )
     warned = true
     return false
   }
-  const cloud = await fetchTrmnlCloudScreen(apiKey, { advance, baseUrl: item.baseUrl }).catch(() => null)
+  const cloud = await fetchTrmnlCloudScreen(apiKey, { advance, baseUrl: item.baseUrl }).catch(
+    () => null,
+  )
   if (!cloud) return false
   context.image = { url: cloud.url, filename: cloud.filename }
   context.refreshRate = item.refreshRate || cloud.refreshRate
   return true
 }
 
-export async function applyTrmnlPlaylist(context: TrmnlDisplayContext, items: TrmnlPlaylistItem[], config: PlaylistConfig, advance: boolean) {
+export async function applyTrmnlPlaylist(
+  context: TrmnlDisplayContext,
+  items: TrmnlPlaylistItem[],
+  config: PlaylistConfig,
+  advance: boolean,
+) {
   if (!items.length) return
 
   const { id } = context.device
   const last = positions.get(id)
-  let index = last === undefined ? clockIndex(items, config) : (advance ? last + 1 : last) % items.length
+  let index =
+    last === undefined ? clockIndex(items, config) : (advance ? last + 1 : last) % items.length
 
   for (let tries = 0; tries < items.length; tries++, index = (index + 1) % items.length) {
-    if (!await apply(context, items[index]!, config, advance)) continue
+    if (!(await apply(context, items[index]!, config, advance))) continue
     positions.delete(id)
     positions.set(id, index)
     if (positions.size > MAX_POSITIONS) positions.delete(positions.keys().next().value!)

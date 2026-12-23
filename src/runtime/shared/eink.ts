@@ -4,7 +4,12 @@ import { encode } from 'fast-png'
  * RGBA pixels -> grayscale -> Floyd-Steinberg dithering to `2 ** depth` gray levels
  * -> grayscale PNG packed at `depth` bits per pixel.
  */
-export function toEinkPng(rgba: Uint8Array, width: number, height: number, depth: 1 | 2 | 4): Uint8Array<ArrayBuffer> {
+export function toEinkPng(
+  rgba: Uint8Array,
+  width: number,
+  height: number,
+  depth: 1 | 2 | 4,
+): Uint8Array<ArrayBuffer> {
   const max = (1 << depth) - 1
   const gray = new Float32Array(width * height)
   for (let i = 0, j = 0; i < gray.length; i++, j += 4) {
@@ -37,5 +42,8 @@ export function toEinkPng(rgba: Uint8Array, width: number, height: number, depth
     }
   }
 
-  return encode({ width, height, data: packed, depth, channels: 1 }, { zlib: { level: 9 } }) as Uint8Array<ArrayBuffer>
+  return encode(
+    { width, height, data: packed, depth, channels: 1 },
+    { zlib: { level: 9 } },
+  ) as Uint8Array<ArrayBuffer>
 }

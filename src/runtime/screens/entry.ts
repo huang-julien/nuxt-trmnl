@@ -17,22 +17,26 @@ export interface ScreenRequest {
   url: string
 }
 
-export async function renderTrmnlScreenHtml(name: string, props: Record<string, unknown> | undefined, request: ScreenRequest) {
+export async function renderTrmnlScreenHtml(
+  name: string,
+  props: Record<string, unknown> | undefined,
+  request: ScreenRequest,
+) {
   const load = (screens as Record<string, () => Promise<{ default: Component }>>)[name]
   if (!load) return null
 
   const ssrContext: NuxtSSRContext = {
-    'url': request.url,
-    'event': request.event,
-    'runtimeConfig': request.runtimeConfig,
-    'noSSR': false,
-    'head': createHead(),
-    'error': false,
-    'nuxt': undefined as unknown as NuxtSSRContext['nuxt'],
-    'payload': {},
+    url: request.url,
+    event: request.event,
+    runtimeConfig: request.runtimeConfig,
+    noSSR: false,
+    head: createHead(),
+    error: false,
+    nuxt: undefined as unknown as NuxtSSRContext['nuxt'],
+    payload: {},
     '~payloadReducers': Object.create(null),
     '~captureError': () => {},
-    'modules': new Set<string>(),
+    modules: new Set<string>(),
   }
 
   const vueApp = createSSRApp((await load()).default, props)

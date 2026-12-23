@@ -6,7 +6,11 @@ export default defineHandler(async (event) => {
   const device = await readTrmnlDeviceWithKey(event)
   if (device) {
     const body = await readBody<{ logs?: TrmnlLogContext['logs'] }>(event).catch(() => undefined)
-    await trmnlHooks().callHook('trmnl:log', { device, logs: Array.isArray(body?.logs) ? body.logs : [] }, event)
+    await trmnlHooks().callHook(
+      'trmnl:log',
+      { device, logs: Array.isArray(body?.logs) ? body.logs : [] },
+      event,
+    )
   }
   return new Response(null, { status: 204 })
 })

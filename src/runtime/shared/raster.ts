@@ -19,7 +19,11 @@ export interface RenderedTrmnlScreen {
 }
 
 /** HTML and CSS -> Takumi -> dithered e-ink PNG. */
-export async function rasterizeTrmnlHtml(html: string, css: string, options: RasterizeOptions = {}): Promise<RenderedTrmnlScreen> {
+export async function rasterizeTrmnlHtml(
+  html: string,
+  css: string,
+  options: RasterizeOptions = {},
+): Promise<RenderedTrmnlScreen> {
   const { width = 800, height = 480, depth = 2, devicePixelRatio = 1 } = options
   const raw = await render(html, { width, height, devicePixelRatio, css, format: 'raw' })
   return { html, data: toEinkPng(raw, width, height, depth), contentType: 'image/png' }

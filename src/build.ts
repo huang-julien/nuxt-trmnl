@@ -49,7 +49,11 @@ export function screenEnvironmentPlugins(nuxt: Nuxt, options: ScreenEnvironmentO
                 copyPublicDir: false,
                 rolldownOptions: {
                   input: { screens: options.entry },
-                  output: { entryFileNames: '[name].mjs', chunkFileNames: '[name]-[hash].mjs', format: 'module' },
+                  output: {
+                    entryFileNames: '[name].mjs',
+                    chunkFileNames: '[name]-[hash].mjs',
+                    format: 'module',
+                  },
                 },
               },
             },
@@ -67,7 +71,12 @@ export function screenEnvironmentPlugins(nuxt: Nuxt, options: ScreenEnvironmentO
         if (id !== `\0${SCREENS_ID}`) return
         return [
           'export const screens = {',
-          ...options.scan().map(file => `  ${JSON.stringify(file.slice(0, -4))}: () => import(${JSON.stringify(`${options.dir}/${file}`)}),`),
+          ...options
+            .scan()
+            .map(
+              (file) =>
+                `  ${JSON.stringify(file.slice(0, -4))}: () => import(${JSON.stringify(`${options.dir}/${file}`)}),`,
+            ),
           '}',
         ].join('\n')
       },
@@ -94,13 +103,19 @@ export function screenEnvironmentPlugins(nuxt: Nuxt, options: ScreenEnvironmentO
       transform(code, id) {
         const [file, query] = normalize(id).split('?') as [string, string | undefined]
         if (query || !file.endsWith('.vue')) return
-        return inlineStyles(code, normalize(relative(this.environment.config.root, file)), options.cssRegistry)
+        return inlineStyles(
+          code,
+          normalize(relative(this.environment.config.root, file)),
+          options.cssRegistry,
+        )
       },
     },
   ]
 }
 
-export function clientStylePlugin(options: Pick<ScreenEnvironmentOptions, 'dir' | 'cssRegistry'>): Plugin {
+export function clientStylePlugin(
+  options: Pick<ScreenEnvironmentOptions, 'dir' | 'cssRegistry'>,
+): Plugin {
   return {
     name: 'nuxt-trmnl:client-style',
     enforce: 'post',
@@ -116,7 +131,9 @@ function inlineStyles(code: string, key: string, cssRegistry: string) {
   const imports: string[] = []
   const rewritten = code.replace(STYLE_IMPORT_RE, (_match, _quote, specifier: string) => {
     // `inline` has to come before `lang.css`: Vite detects CSS by how the id ends
-    imports.push(`import __trmnl_css_${imports.length} from ${JSON.stringify(specifier.replace(/&lang\./, '&inline&lang.'))}`)
+    imports.push(
+      `import __trmnl_css_${imports.length} from ${JSON.stringify(specifier.replace(/&lang\./, '&inline&lang.'))}`,
+    )
     return ''
   })
   if (!imports.length) return

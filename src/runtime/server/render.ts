@@ -14,13 +14,16 @@ export interface RenderTrmnlScreenOptions extends RasterizeOptions {
 
 export type { RenderedTrmnlScreen }
 
-export async function renderTrmnlScreen(name: string, options: RenderTrmnlScreenOptions): Promise<RenderedTrmnlScreen | null> {
-  const rendered = await renderTrmnlScreenHtml(name, options.props, {
+export async function renderTrmnlScreen(
+  name: string,
+  options: RenderTrmnlScreenOptions,
+): Promise<RenderedTrmnlScreen | null> {
+  const rendered = (await renderTrmnlScreenHtml(name, options.props, {
     // the event as the Vue app expects it, like Nuxt's own renderer passes it
     event: (options.event as { '~app'?: unknown })['~app'] ?? options.event,
     runtimeConfig: useRuntimeConfig(),
     url: '/',
-  }) as { html: string, css: string } | null
+  })) as { html: string; css: string } | null
   if (!rendered) return null
 
   return rasterizeTrmnlHtml(rendered.html, rendered.css, options)

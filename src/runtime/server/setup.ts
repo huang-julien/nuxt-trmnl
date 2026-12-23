@@ -4,8 +4,10 @@ import { readTrmnlDevice, trmnlApiKey } from './device'
 import type { TrmnlDevice } from './device'
 
 /** Return `false` to refuse the device, or a string to accept it with that text on its setup screen. */
-// eslint-disable-next-line @typescript-eslint/no-invalid-void-type
-export type TrmnlSetupCallback = (event: RequestEvent, device: TrmnlDevice) => boolean | string | void | Promise<boolean | string | void>
+export type TrmnlSetupCallback = (
+  event: RequestEvent,
+  device: TrmnlDevice,
+) => boolean | string | void | Promise<boolean | string | void>
 
 /**
  * The handler of `GET /api/setup`, the registration call of the TRMNL firmware.

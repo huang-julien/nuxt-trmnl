@@ -4,32 +4,35 @@ import type { Component } from 'vue'
 import { renderTrmnlComponent } from '#trmnl/render'
 import { devices, type DeviceName } from './devices'
 
-const props = withDefaults(defineProps<{
-  /** The screen component, imported from `screens/`. */
-  screen: Component
-  /** Panel to imitate. */
-  device?: DeviceName
-  /** Bits per pixel. `device` uses the panel's own depth. */
-  depth?: 'device' | 1 | 2 | 4
-  /** Props passed to the screen component. */
-  screenProps?: Record<string, unknown>
-  /** Largest on-screen width of the panel, in CSS pixels. Larger panels are scaled down. */
-  maxWidth?: number
-  /** Tint the image like an e-ink panel instead of showing pure black on pure white. */
-  paper?: boolean
-}>(), {
-  device: 'og-2bit',
-  depth: 'device',
-  maxWidth: 800,
-  paper: true,
-})
+const props = withDefaults(
+  defineProps<{
+    /** The screen component, imported from `screens/`. */
+    screen: Component
+    /** Panel to imitate. */
+    device?: DeviceName
+    /** Bits per pixel. `device` uses the panel's own depth. */
+    depth?: 'device' | 1 | 2 | 4
+    /** Props passed to the screen component. */
+    screenProps?: Record<string, unknown>
+    /** Largest on-screen width of the panel, in CSS pixels. Larger panels are scaled down. */
+    maxWidth?: number
+    /** Tint the image like an e-ink panel instead of showing pure black on pure white. */
+    paper?: boolean
+  }>(),
+  {
+    device: 'og-2bit',
+    depth: 'device',
+    maxWidth: 800,
+    paper: true,
+  },
+)
 
 const panel = computed(() => devices[props.device])
-const depth = computed(() => props.depth === 'device' ? panel.value.depth : props.depth)
+const depth = computed(() => (props.depth === 'device' ? panel.value.depth : props.depth))
 const displayWidth = computed(() => Math.min(props.maxWidth, panel.value.width))
 
 const src = ref<string>()
-const info = ref<{ bytes: number, ms: number }>()
+const info = ref<{ bytes: number; ms: number }>()
 const error = shallowRef<unknown>()
 let run = 0
 
@@ -50,8 +53,7 @@ async function renderScreen() {
     src.value = URL.createObjectURL(new Blob([data], { type: 'image/png' }))
     info.value = { bytes: data.byteLength, ms: Math.round(performance.now() - started) }
     error.value = undefined
-  }
-  catch (cause) {
+  } catch (cause) {
     if (current !== run) return
     console.error(cause)
     error.value = cause
@@ -72,10 +74,7 @@ onBeforeUnmount(release)
 
 <template>
   <figure class="trmnl">
-    <div
-      class="bezel"
-      :style="{ width: `${displayWidth}px` }"
-    >
+    <div class="bezel" :style="{ width: `${displayWidth}px` }">
       <div
         class="panel"
         :class="{ paper }"
@@ -86,40 +85,86 @@ onBeforeUnmount(release)
           :src="src"
           :alt="`Screen on ${panel.label}`"
           :class="{ pixelated: displayWidth === panel.width }"
-        >
-        <p
-          v-if="error"
-          class="error"
-        >
+        />
+        <p v-if="error" class="error">
           Could not render the screen: {{ error instanceof Error ? error.message : error }}
         </p>
       </div>
     </div>
     <figcaption>
       <span>
-        {{ panel.label }} · {{ panel.width }}×{{ panel.height }} · {{ depth }}-bit ({{ 2 ** depth }} levels)
-        <template v-if="info"> · {{ info.bytes.toLocaleString('en') }} bytes · {{ info.ms }} ms</template>
+        {{ panel.label }} · {{ panel.width }}×{{ panel.height }} · {{ depth }}-bit ({{ 2 ** depth }}
+        levels)
+        <template v-if="info">
+          · {{ info.bytes.toLocaleString('en') }} bytes · {{ info.ms }} ms</template
+        >
       </span>
-      <button
-        type="button"
-        @click="renderScreen"
-      >
-        Re-render
-      </button>
+      <button type="button" @click="renderScreen">Re-render</button>
     </figcaption>
   </figure>
 </template>
 
 <style scoped>
-.trmnl { margin: 0; font: 13px/1.4 system-ui, sans-serif; color: #555; }
-.bezel { box-sizing: content-box; padding: 22px; border-radius: 18px; background: #1d1d1f; box-shadow: 0 12px 32px rgb(0 0 0 / 0.25); }
-.panel { position: relative; overflow: hidden; background: #fff; }
+.trmnl {
+  margin: 0;
+  font:
+    13px/1.4 system-ui,
+    sans-serif;
+  color: #555;
+}
+.bezel {
+  box-sizing: content-box;
+  padding: 22px;
+  border-radius: 18px;
+  background: #1d1d1f;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.25);
+}
+.panel {
+  position: relative;
+  overflow: hidden;
+  background: #fff;
+}
 /* Real panels are light grey on dark grey, not white on black. */
-.panel.paper { background: #dcdad2; }
-.panel.paper img { mix-blend-mode: multiply; opacity: 0.88; }
-img { display: block; width: 100%; height: 100%; }
-img.pixelated { image-rendering: pixelated; }
-.error { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; padding: 24px; background: #fff; color: #b00020; text-align: center; }
-figcaption { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
-button { font: inherit; padding: 4px 10px; border: 1px solid #bbb; border-radius: 6px; background: #fff; cursor: pointer; }
+.panel.paper {
+  background: #dcdad2;
+}
+.panel.paper img {
+  mix-blend-mode: multiply;
+  opacity: 0.88;
+}
+img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+img.pixelated {
+  image-rendering: pixelated;
+}
+.error {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 24px;
+  background: #fff;
+  color: #b00020;
+  text-align: center;
+}
+figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+}
+button {
+  font: inherit;
+  padding: 4px 10px;
+  border: 1px solid #bbb;
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+}
 </style>

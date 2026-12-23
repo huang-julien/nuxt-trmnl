@@ -2,17 +2,35 @@ import { existsSync, readdirSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { resolveModulePath } from 'exsolve'
 import type { Plugin } from 'vite'
-import { addServerHandler, addServerImports, addServerTemplate, addVitePlugin, createResolver, defineNuxtModule, isNuxtMajorVersion, useLogger } from '@nuxt/kit'
+import {
+  addServerHandler,
+  addServerImports,
+  addServerTemplate,
+  addVitePlugin,
+  createResolver,
+  defineNuxtModule,
+  isNuxtMajorVersion,
+  useLogger,
+} from '@nuxt/kit'
 import { ENVIRONMENT, clientStylePlugin, screenEnvironmentPlugins } from './build'
 import { createDevBridge } from './dev-bridge'
 import type { TrmnlServerHooks } from './runtime/server/device'
 import type { TrmnlPlaylistItem } from './runtime/server/playlist'
 
-export type { TrmnlDevice, TrmnlDisplayContext, TrmnlLogContext, TrmnlServerHooks } from './runtime/server/device'
-export type { TrmnlPlaylistCloud, TrmnlPlaylistContext, TrmnlPlaylistItem, TrmnlPlaylistScreen } from './runtime/server/playlist'
+export type {
+  TrmnlDevice,
+  TrmnlDisplayContext,
+  TrmnlLogContext,
+  TrmnlServerHooks,
+} from './runtime/server/device'
+export type {
+  TrmnlPlaylistCloud,
+  TrmnlPlaylistContext,
+  TrmnlPlaylistItem,
+  TrmnlPlaylistScreen,
+} from './runtime/server/playlist'
 
 declare module 'nuxt/schema' {
-  // eslint-disable-next-line @typescript-eslint/no-empty-object-type
   interface NuxtServerHooks extends TrmnlServerHooks {}
 }
 
@@ -90,7 +108,9 @@ export default defineNuxtModule<ModuleOptions>({
   },
   async setup(options, nuxt) {
     if (isNuxtMajorVersion(4, nuxt) && !nuxt.options.experimental.viteEnvironmentApi) {
-      throw new Error('[nuxt-trmnl] Screens are compiled in a dedicated Vite environment. Set `experimental.viteEnvironmentApi: true` in your Nuxt config.')
+      throw new Error(
+        '[nuxt-trmnl] Screens are compiled in a dedicated Vite environment. Set `experimental.viteEnvironmentApi: true` in your Nuxt config.',
+      )
     }
 
     const resolver = createResolver(import.meta.url)
@@ -100,7 +120,8 @@ export default defineNuxtModule<ModuleOptions>({
 
     const cssRegistry = normalize(resolver.resolve('./runtime/shared/css'))
 
-    const scan = () => existsSync(dir) ? readdirSync(dir).filter(file => file.endsWith('.vue')) : []
+    const scan = () =>
+      existsSync(dir) ? readdirSync(dir).filter((file) => file.endsWith('.vue')) : []
 
     const plugins = screenEnvironmentPlugins(nuxt, {
       dir,
@@ -119,24 +140,32 @@ export default defineNuxtModule<ModuleOptions>({
       nuxt.hook('close', bridge.close)
       addServerTemplate({
         filename: '#trmnl/dev-bridge',
-        getContents: () => [
-          `export const url = ${JSON.stringify(bridge.url)}`,
-          `export const entry = ${JSON.stringify(entry)}`,
-          'export const serverModules = {',
-          ...SERVER_MODULES.flatMap((id) => {
-            const file = resolveModulePath(id, { from: nuxt.options.modulesDir.map(dir => `${dir}/`), try: true })
-            return file ? [`  ${JSON.stringify(pathToFileURL(file).href)}: () => import(${JSON.stringify(id)}),`] : []
-          }),
-          '}',
-        ].join('\n'),
+        getContents: () =>
+          [
+            `export const url = ${JSON.stringify(bridge.url)}`,
+            `export const entry = ${JSON.stringify(entry)}`,
+            'export const serverModules = {',
+            ...SERVER_MODULES.flatMap((id) => {
+              const file = resolveModulePath(id, {
+                from: nuxt.options.modulesDir.map((dir) => `${dir}/`),
+                try: true,
+              })
+              return file
+                ? [
+                    `  ${JSON.stringify(pathToFileURL(file).href)}: () => import(${JSON.stringify(id)}),`,
+                  ]
+                : []
+            }),
+            '}',
+          ].join('\n'),
       })
       nuxt.options.nitro.alias['#trmnl/screens'] = resolver.resolve('./runtime/server/dev-screens')
-    }
-    else {
+    } else {
       nuxt.options.nitro.alias['#trmnl/screens'] = `${outDir}/screens.mjs`
     }
 
-    ;((nuxt as unknown as { _appServerEnvironments?: Set<string> })._appServerEnvironments ??= new Set()).add(ENVIRONMENT)
+    ;((nuxt as unknown as { _appServerEnvironments?: Set<string> })._appServerEnvironments ??=
+      new Set()).add(ENVIRONMENT)
 
     nuxt.hook('vite:extend', ({ config }) => {
       config.plugins ||= []
@@ -146,17 +175,24 @@ export default defineNuxtModule<ModuleOptions>({
       if (ssr) {
         config.environments![ENVIRONMENT] = {
           define: { ...ssr.define },
-          resolve: { ...ssr.resolve, noExternal: config.ssr?.noExternal, external: config.ssr?.external },
+          resolve: {
+            ...ssr.resolve,
+            noExternal: config.ssr?.noExternal,
+            external: config.ssr?.external,
+          },
           optimizeDeps: ssr.optimizeDeps,
           build: { rolldownOptions: { external: ssr.build?.rolldownOptions?.external } },
         }
       }
 
       // WORKAROUND  : `nuxt:ssr-styles` treats every non-client environment as the app's SSR build and shares state between them, which fails in a third environment.
-      for (const plugin of (config.plugins as unknown[]).flat(Infinity as 1) as Array<Plugin | false | null | undefined>) {
+      for (const plugin of (config.plugins as unknown[]).flat(Infinity as 1) as Array<
+        Plugin | false | null | undefined
+      >) {
         if (!plugin || plugin.name !== 'ssr-styles' || !plugin.applyToEnvironment) continue
         const original = plugin.applyToEnvironment
-        plugin.applyToEnvironment = environment => environment.name === ENVIRONMENT ? false : original(environment)
+        plugin.applyToEnvironment = (environment) =>
+          environment.name === ENVIRONMENT ? false : original(environment)
       }
     })
 
@@ -183,31 +219,68 @@ export default defineNuxtModule<ModuleOptions>({
       refreshRate: options.refreshRate,
       dashboardToken: options.dashboardToken || '',
       playlist: options.playlist || [],
-      cloudApiKey: options.cloudApiKey || (nuxt.options.runtimeConfig.trmnl as { cloudApiKey?: string } | undefined)?.cloudApiKey || '',
+      cloudApiKey:
+        options.cloudApiKey ||
+        (nuxt.options.runtimeConfig.trmnl as { cloudApiKey?: string } | undefined)?.cloudApiKey ||
+        '',
       imagePath,
     }
     if (imagePath) {
-      addServerHandler({ route: `${imagePath}/:name`, method: 'get', handler: resolver.resolve('./runtime/server/api/image') })
-    }
-    else if (options.api) {
-      throw new Error('[nuxt-trmnl] `/api/display` links to the image route. Set `trmnl.api: false` as well, or give `trmnl.imagePath` a path.')
+      addServerHandler({
+        route: `${imagePath}/:name`,
+        method: 'get',
+        handler: resolver.resolve('./runtime/server/api/image'),
+      })
+    } else if (options.api) {
+      throw new Error(
+        '[nuxt-trmnl] `/api/display` links to the image route. Set `trmnl.api: false` as well, or give `trmnl.imagePath` a path.',
+      )
     }
 
     if (options.api) {
-      addServerHandler({ route: '/api/display', method: 'get', handler: resolver.resolve('./runtime/server/api/display') })
-      addServerHandler({ route: '/api/log', method: 'post', handler: resolver.resolve('./runtime/server/api/log') })
+      addServerHandler({
+        route: '/api/display',
+        method: 'get',
+        handler: resolver.resolve('./runtime/server/api/display'),
+      })
+      addServerHandler({
+        route: '/api/log',
+        method: 'post',
+        handler: resolver.resolve('./runtime/server/api/log'),
+      })
       if (options.setup) {
-        addServerHandler({ route: '/api/setup', method: 'get', handler: resolver.resolve('./runtime/server/api/setup') })
+        addServerHandler({
+          route: '/api/setup',
+          method: 'get',
+          handler: resolver.resolve('./runtime/server/api/setup'),
+        })
       }
 
       nuxt.hook('modules:done', () => {
         const files = nuxt.options._layers.flatMap((layer) => {
-          const serverDir = resolver.resolve(layer.config.srcDir, layer.config.serverDir || 'server')
-          return ['api/setup', 'api/setup.get', 'api/setup/index', 'api/setup/index.get', 'routes/api/setup', 'routes/api/setup.get']
-            .flatMap(name => ['ts', 'js', 'mjs'].map(extension => `${serverDir}/${name}.${extension}`))
+          const serverDir = resolver.resolve(
+            layer.config.srcDir,
+            layer.config.serverDir || 'server',
+          )
+          return [
+            'api/setup',
+            'api/setup.get',
+            'api/setup/index',
+            'api/setup/index.get',
+            'routes/api/setup',
+            'routes/api/setup.get',
+          ].flatMap((name) =>
+            ['ts', 'js', 'mjs'].map((extension) => `${serverDir}/${name}.${extension}`),
+          )
         })
-        if (files.some(file => existsSync(file)) || nuxt.options.serverHandlers.some(handler => handler.route === '/api/setup')) return
-        useLogger('nuxt-trmnl').warn('No `/api/setup` route: devices cannot register. Create `server/api/setup.get.ts` with `export default defineTrmnlSetupHandler()`, or set `trmnl.setup: true` to accept every device.')
+        if (
+          files.some((file) => existsSync(file)) ||
+          nuxt.options.serverHandlers.some((handler) => handler.route === '/api/setup')
+        )
+          return
+        useLogger('nuxt-trmnl').warn(
+          'No `/api/setup` route: devices cannot register. Create `server/api/setup.get.ts` with `export default defineTrmnlSetupHandler()`, or set `trmnl.setup: true` to accept every device.',
+        )
       })
     }
 

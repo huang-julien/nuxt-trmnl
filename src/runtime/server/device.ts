@@ -1,4 +1,12 @@
-import { createError, deriveSecret, getRequestHeader, getRequestHeaders, getRequestURL, useRuntimeConfig, useServerHooks } from 'nuxt/server'
+import {
+  createError,
+  deriveSecret,
+  getRequestHeader,
+  getRequestHeaders,
+  getRequestURL,
+  useRuntimeConfig,
+  useServerHooks,
+} from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
 import { renderTrmnlScreen } from './render'
 import type { RenderedTrmnlScreen } from './render'
@@ -30,7 +38,7 @@ export interface TrmnlDisplayContext {
   depth: 1 | 2 | 4
   devicePixelRatio: number
   /** An image served elsewhere, shown in place of `screen`. See `fetchTrmnlCloudScreen`. */
-  image?: { url: string, filename: string }
+  image?: { url: string; filename: string }
 }
 
 export interface TrmnlLogContext {
@@ -55,18 +63,29 @@ interface TrmnlRuntimeConfig {
   cloudApiKey?: string
 }
 
-export const trmnlConfig = () => (useRuntimeConfig() as unknown as { trmnl: TrmnlRuntimeConfig }).trmnl
+export const trmnlConfig = () =>
+  (useRuntimeConfig() as unknown as { trmnl: TrmnlRuntimeConfig }).trmnl
 
-export const trmnlHooks = () => useServerHooks() as unknown as {
-  callHook<Name extends keyof TrmnlServerHooks>(name: Name, ...args: Parameters<TrmnlServerHooks[Name]>): Promise<void> | void
-}
+export const trmnlHooks = () =>
+  useServerHooks() as unknown as {
+    callHook<Name extends keyof TrmnlServerHooks>(
+      name: Name,
+      ...args: Parameters<TrmnlServerHooks[Name]>
+    ): Promise<void> | void
+  }
 
 const encoder = new TextEncoder()
 
 export async function sign(purpose: string, value: string) {
-  const key = await crypto.subtle.importKey('raw', encoder.encode(await deriveSecret(`nuxt-trmnl:${purpose}`)), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const key = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(await deriveSecret(`nuxt-trmnl:${purpose}`)),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  )
   const signature = new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(value)))
-  return [...signature.subarray(0, 16)].map(byte => byte.toString(16).padStart(2, '0')).join('')
+  return [...signature.subarray(0, 16)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
 export function same(a: string, b: string) {
@@ -88,7 +107,10 @@ export async function trmnlFriendlyId(id: string) {
   return (await sign('friendly-id', normalizeId(id))).slice(0, 6).toUpperCase()
 }
 
-export async function createTrmnlDevice(id: string, fields: Partial<TrmnlDevice> = {}): Promise<TrmnlDevice> {
+export async function createTrmnlDevice(
+  id: string,
+  fields: Partial<TrmnlDevice> = {},
+): Promise<TrmnlDevice> {
   return {
     width: 800,
     height: 480,
@@ -118,17 +140,23 @@ export async function readTrmnlDevice(event: RequestEvent): Promise<TrmnlDevice 
 export async function readTrmnlDeviceWithKey(event: RequestEvent): Promise<TrmnlDevice | null> {
   const device = await readTrmnlDevice(event)
   if (!device) return null
-  return same(getRequestHeader(event, 'access-token') || '', await trmnlApiKey(device.id)) ? device : null
+  return same(getRequestHeader(event, 'access-token') || '', await trmnlApiKey(device.id))
+    ? device
+    : null
 }
 
 export async function trmnlImageName(image: RenderedTrmnlScreen) {
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', image.data))
-  return [...hash.subarray(0, 12)].map(byte => byte.toString(16).padStart(2, '0')).join('')
+  return [...hash.subarray(0, 12)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
 export function trmnlImageUrl(event: RequestEvent, filename: string, query: string) {
   const { imagePath } = trmnlConfig()
-  if (!imagePath) throw createError({ status: 500, statusText: 'nuxt-trmnl: the image route is off (`trmnl.imagePath: false`)' })
+  if (!imagePath)
+    throw createError({
+      status: 500,
+      statusText: 'nuxt-trmnl: the image route is off (`trmnl.imagePath: false`)',
+    })
   const { origin } = getRequestURL(event, { xForwardedHost: true, xForwardedProto: true })
   return `${origin}${imagePath}/${filename}.png?${query}`
 }
@@ -150,7 +178,11 @@ export const takeTrmnlDeviceScreen = (id: string, filename: string) => {
 }
 
 /** `advance` moves the device to the next item of its playlist: on for `/api/display`, off to render its image again. */
-export async function renderTrmnlDeviceScreen(device: TrmnlDevice, event: RequestEvent, advance = false): Promise<TrmnlDeviceScreen | null> {
+export async function renderTrmnlDeviceScreen(
+  device: TrmnlDevice,
+  event: RequestEvent,
+  advance = false,
+): Promise<TrmnlDeviceScreen | null> {
   const config = trmnlConfig()
   const context: TrmnlDisplayContext = {
     device,
@@ -184,21 +216,33 @@ export async function renderTrmnlDeviceScreen(device: TrmnlDevice, event: Reques
 
 const IMAGE_URL_LIFETIME = 300
 
-const imagePayload = (device: TrmnlDevice, expires: number) => [device.id, device.width, device.height, device.model || '', expires].join('|')
+const imagePayload = (device: TrmnlDevice, expires: number) =>
+  [device.id, device.width, device.height, device.model || '', expires].join('|')
 
 export async function signTrmnlImageQuery(device: TrmnlDevice) {
   const expires = Math.floor(Date.now() / 1000) + IMAGE_URL_LIFETIME
-  const query = new URLSearchParams({ id: device.id, w: String(device.width), h: String(device.height), exp: String(expires) })
+  const query = new URLSearchParams({
+    id: device.id,
+    w: String(device.width),
+    h: String(device.height),
+    exp: String(expires),
+  })
   if (device.model) query.set('m', device.model)
   query.set('sig', await sign('image', imagePayload(device, expires)))
   return query.toString()
 }
 
-export async function verifyTrmnlImageQuery(query: Record<string, unknown>): Promise<TrmnlDevice | null> {
+export async function verifyTrmnlImageQuery(
+  query: Record<string, unknown>,
+): Promise<TrmnlDevice | null> {
   const { id, w, h, m, exp, sig } = query
   if (typeof id !== 'string' || typeof sig !== 'string') return null
   const expires = Number(exp)
   if (!(expires > Date.now() / 1000)) return null
-  const device = await createTrmnlDevice(id, { width: Number(w), height: Number(h), model: typeof m === 'string' ? m : undefined })
+  const device = await createTrmnlDevice(id, {
+    width: Number(w),
+    height: Number(h),
+    model: typeof m === 'string' ? m : undefined,
+  })
   return same(sig, await sign('image', imagePayload(device, expires))) ? device : null
 }
