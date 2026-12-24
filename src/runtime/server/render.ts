@@ -18,11 +18,14 @@ export async function renderTrmnlScreen(
   name: string,
   options: RenderTrmnlScreenOptions,
 ): Promise<RenderedTrmnlScreen | null> {
+  const { width = 800, height = 480, devicePixelRatio = 1 } = options
   const rendered = (await renderTrmnlScreenHtml(name, options.props, {
     // the event as the Vue app expects it, like Nuxt's own renderer passes it
     event: (options.event as { '~app'?: unknown })['~app'] ?? options.event,
     runtimeConfig: useRuntimeConfig(),
     url: '/',
+    // what `useTrmnlView()` answers in the screen
+    view: { view: 'full', width: width / devicePixelRatio, height: height / devicePixelRatio },
   })) as { html: string; css: string } | null
   if (!rendered) return null
 

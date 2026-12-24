@@ -1,9 +1,12 @@
-import { createError, defineHandler, getQuery } from 'nuxt/server'
+import { createError, defineHandler, getValidatedQuery } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
-import { same, sign, trmnlConfig, trmnlImageName, trmnlImageUrl } from './device'
-import { renderTrmnlScreen } from './render'
-import type { RenderedTrmnlScreen } from './render'
-import { trmnlImageResponse } from './response'
+import { same, sign, trmnlConfig, trmnlImageName, trmnlImageUrl } from '../device'
+import { renderTrmnlScreen } from '../render'
+import type { RenderedTrmnlScreen } from '../render'
+import { trmnlImageResponse } from '../response'
+import { notFound } from '../schema/common'
+import { trmnlDashboardQuerySchema } from '../schema/dashboard'
+import type { TrmnlScreenImageQuery } from '../schema/image'
 
 export interface TrmnlDashboardScreen {
   /** @default the module's `screen` option */
@@ -43,8 +46,8 @@ async function resolve(
     warned = true
     throw createError({ status: 404 })
   }
-  const { token } = getQuery(event)
-  if (typeof token !== 'string' || !same(token, dashboardToken)) throw createError({ status: 404 })
+  const { token } = await getValidatedQuery(event, trmnlDashboardQuerySchema, { onError: notFound })
+  if (!same(token, dashboardToken)) throw createError({ status: 404 })
 
   const result = await callback?.(event)
   if (result === false) throw createError({ status: 404 })
@@ -117,24 +120,19 @@ export function defineTrmnlRedirectHandler(callback?: TrmnlDashboardCallback) {
 }
 
 export async function renderTrmnlSignedScreen(
-  values: Record<string, unknown>,
+  values: TrmnlScreenImageQuery,
   event: RequestEvent,
 ): Promise<RenderedTrmnlScreen | null> {
-  const query = new URLSearchParams()
-  for (const [name, value] of Object.entries(values)) {
-    if (typeof value !== 'string') return null
-    query.set(name, value)
-  }
-  if (!(Number(query.get('exp')) > Date.now() / 1000)) return null
-  if (!same(query.get('sig') || '', await sign('screen', payload(query)))) return null
+  if (!(Number(values.exp) > Date.now() / 1000)) return null
+  const query = new URLSearchParams(values)
+  if (!same(values.sig, await sign('screen', payload(query)))) return null
 
-  const depth = Number(query.get('d'))
-  return renderTrmnlScreen(query.get('s')!, {
-    width: Number(query.get('w')),
-    height: Number(query.get('h')),
-    depth: depth === 2 || depth === 4 ? depth : 1,
-    devicePixelRatio: Number(query.get('r')),
-    props: query.has('p') ? JSON.parse(query.get('p')!) : undefined,
+  return renderTrmnlScreen(values.s, {
+    width: Number(values.w),
+    height: Number(values.h),
+    depth: Number(values.d) as 1 | 2 | 4,
+    devicePixelRatio: Number(values.r),
+    props: values.p ? JSON.parse(values.p) : undefined,
     event,
   })
 }

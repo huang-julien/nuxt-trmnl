@@ -1,11 +1,13 @@
-import { createError, defineHandler, getQuery, getRouterParam } from 'nuxt/server'
+import { createError, defineHandler, getRouterParam, getValidatedQuery } from 'nuxt/server'
 import { renderTrmnlDeviceScreen, takeTrmnlDeviceScreen, verifyTrmnlImageQuery } from '../device'
-import { renderTrmnlSignedScreen } from '../dashboard'
+import { renderTrmnlSignedScreen } from '../handler/dashboard'
 import { trmnlImageResponse } from '../response'
+import { notFound } from '../schema/common'
+import { trmnlImageQuerySchema } from '../schema/image'
 
 export default defineHandler(async (event) => {
-  const query = getQuery(event)
-  if (typeof query.s === 'string') {
+  const query = await getValidatedQuery(event, trmnlImageQuerySchema, { onError: notFound })
+  if ('s' in query) {
     const image = await renderTrmnlSignedScreen(query, event)
     if (!image) throw createError({ status: 404 })
     return trmnlImageResponse(image)

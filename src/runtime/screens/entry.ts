@@ -8,6 +8,8 @@ import plugins from '#build/plugins'
 // @ts-expect-error virtual file
 import { screens } from 'virtual:nuxt-trmnl/screens'
 import { getTrmnlCss } from '../shared/css'
+import { TRMNL_VIEW_KEY } from '../shared/view'
+import type { TrmnlScreenView } from '../shared/view'
 import type { NuxtSSRContext } from '#app/nuxt'
 export const screenNames = Object.keys(screens)
 
@@ -15,6 +17,7 @@ export interface ScreenRequest {
   event: NuxtSSRContext['event']
   runtimeConfig: NuxtSSRContext['runtimeConfig']
   url: string
+  view?: TrmnlScreenView
 }
 
 export async function renderTrmnlScreenHtml(
@@ -40,6 +43,7 @@ export async function renderTrmnlScreenHtml(
   }
 
   const vueApp = createSSRApp((await load()).default, props)
+  if (request.view) vueApp.provide(TRMNL_VIEW_KEY, request.view)
   const nuxt = createNuxtApp({ vueApp, ssrContext })
   await applyPlugins(nuxt, plugins)
   await nuxt.hooks.callHook('app:created', vueApp)

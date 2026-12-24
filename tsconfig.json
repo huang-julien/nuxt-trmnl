@@ -1,4 +1,10 @@
 {
   "extends": "./.nuxt/tsconfig.json",
-  "exclude": ["dist", "node_modules", "playground"]
+  "exclude": [
+    "dist",
+    "node_modules",
+    "playground",
+    "test/fixtures/basic/screens/auto.vue",
+    "test/fixtures/basic/server/utils"
+  ]
 }

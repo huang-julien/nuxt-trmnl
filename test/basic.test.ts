@@ -23,9 +23,33 @@ describe('ssr', async () => {
     expect(png.getUint8(25)).toBe(0) // grayscale
   })
 
+  it('gives screens the server auto-imports, after the app ones', async () => {
+    // `getGreeting` from `server/utils`, `useStorage` from Nitro, `useRuntimeConfig` from the app
+    expect(await $fetch('/auto')).toContain('AUTO_IMPORT_MARKER 41 0 true /')
+  })
+
   it('does not expose screens as pages or preview routes in production', async () => {
     expect((await fetch('/hello')).status).toBe(404)
     expect((await fetch('/__trmnl__/hello.png')).status).toBe(404)
+  })
+
+  describe('screens inside a screen', () => {
+    it('tells a screen on its own that it fills the display', async () => {
+      // rendered at a pixel ratio of 2: 800x480 device pixels are 400x240 CSS pixels
+      expect(await $fetch('/mashup?screen=view')).toContain('VIEW[:full:400x240]')
+    })
+
+    it('renders screens in a screen with <TrmnlScreen> and tells each its size', async () => {
+      const html = await $fetch<string>('/mashup')
+      expect(html).toContain('HELLO_SCREEN_MARKER')
+      expect(html).toContain('VIEW[a:half-vertical:200x240]')
+      expect(html).toContain('VIEW[b:quadrant:200x120]')
+      expect(html).toContain('VIEW[c:quadrant:150x100]')
+      expect(html).toMatch(/style="[^"]*width:200px;height:120px/)
+      expect(html).toMatch(/style="[^"]*width:150px;height:100px/)
+      // an unknown screen leaves its box empty
+      expect(html).toMatch(/width:200px;height:240px;?"[^>]*><\/div>/)
+    })
   })
 
   describe('device api', () => {
@@ -82,6 +106,11 @@ describe('ssr', async () => {
       url.searchParams.set('w', '800')
       expect((await fetch(url.pathname + url.search)).status).toBe(404)
       expect((await fetch(url.pathname)).status).toBe(404)
+      // refused by the schema, before any signature is computed
+      url.searchParams.set('w', 'wide')
+      expect((await fetch(url.pathname + url.search)).status).toBe(404)
+      url.searchParams.delete('w')
+      expect((await fetch(url.pathname + url.search)).status).toBe(404)
     })
 
     it('shows an image served elsewhere when the hook gives one', async () => {
@@ -151,6 +180,7 @@ describe('ssr', async () => {
     it('refuses requests without the token', async () => {
       expect((await fetch('/alias')).status).toBe(404)
       expect((await fetch('/alias?token=nope')).status).toBe(404)
+      expect((await fetch(`/alias?token=${token}&token=${token}`)).status).toBe(404)
       expect((await fetch('/redirect')).status).toBe(404)
       expect((await fetch(`/redirect?token=${token}&refuse=1`)).status).toBe(404)
     })
@@ -178,6 +208,17 @@ describe('ssr', async () => {
 
       url.searchParams.set('s', 'other')
       expect((await fetch(url.pathname + url.search)).status).toBe(404)
+      // refused by the schema, before any signature is computed
+      for (const [name, value] of [
+        ['d', '3'],
+        ['w', '4e2'],
+        ['p', '[1]'],
+        ['extra', '1'],
+      ] as const) {
+        const invalid = new URL(redirect.url)
+        invalid.searchParams.set(name, value)
+        expect((await fetch(invalid.pathname + invalid.search)).status).toBe(404)
+      }
     })
   })
 })

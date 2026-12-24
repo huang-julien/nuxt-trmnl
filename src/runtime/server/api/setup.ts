@@ -1,3 +1,3 @@
-import { defineTrmnlSetupHandler } from '../setup'
+import { defineTrmnlSetupHandler } from '../handler/setup'
 
 export default defineTrmnlSetupHandler()

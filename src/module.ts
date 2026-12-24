@@ -1,19 +1,25 @@
 import { existsSync, readdirSync } from 'node:fs'
+import { isAbsolute, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { resolveModulePath } from 'exsolve'
 import type { Plugin } from 'vite'
 import {
+  addComponent,
+  addImports,
   addServerHandler,
   addServerImports,
   addServerTemplate,
+  addTemplate,
   addVitePlugin,
   createResolver,
   defineNuxtModule,
   isNuxtMajorVersion,
+  updateTemplates,
   useLogger,
 } from '@nuxt/kit'
 import { ENVIRONMENT, clientStylePlugin, screenEnvironmentPlugins } from './build'
 import { createDevBridge } from './dev-bridge'
+import { DEV_SERVER_IMPORTS_URL, SERVER_IMPORTS_ID, createServerImports } from './server-imports'
 import type { TrmnlServerHooks } from './runtime/server/device'
 import type { TrmnlPlaylistItem } from './runtime/server/playlist'
 
@@ -29,6 +35,7 @@ export type {
   TrmnlPlaylistItem,
   TrmnlPlaylistScreen,
 } from './runtime/server/playlist'
+export type { TrmnlScreenView, TrmnlView } from './runtime/shared/view'
 
 declare module 'nuxt/schema' {
   interface NuxtServerHooks extends TrmnlServerHooks {}
@@ -131,6 +138,49 @@ export default defineNuxtModule<ModuleOptions>({
       outDir,
     })
 
+    const serverImports = createServerImports({ dir, dev: nuxt.options.dev })
+    plugins.push(...serverImports.plugins)
+    let reloadServer = async () => {}
+    nuxt.hook('nitro:init', (nitro) => {
+      reloadServer = () =>
+        (nitro.hooks.callHook as (name: string) => Promise<void>)(
+          nuxt.options._nitroMajor === 3 ? 'build:reload' : 'rollup:reload',
+        )
+      return serverImports.use(nitro.options.imports, nitro.options.scanDirs)
+    })
+    nuxt.hook('imports:context', (context) => serverImports.useAppImports(context.getImports))
+
+    addServerTemplate({
+      filename: SERVER_IMPORTS_ID,
+      getContents: () =>
+        `export * from '${nuxt.options._nitroMajor === 3 ? '#imports/server' : '#imports'}'`,
+    })
+
+    const types = addTemplate({
+      filename: 'types/trmnl-server-imports.d.ts',
+      write: true,
+      getContents: () =>
+        serverImports.declarations((i) => {
+          const from = i.typeFrom || i.from
+          if (!isAbsolute(from)) return from
+          const path = normalize(relative(`${nuxt.options.buildDir}/types`, from))
+          return (path.startsWith('.') ? path : `./${path}`).replace(/\.[cm]?[jt]sx?$/, '')
+        }),
+    })
+    nuxt.hook('builder:watch', async (_event, path) => {
+      if (!(await serverImports.refresh(resolver.resolve(nuxt.options.srcDir, path)))) return
+      await updateTemplates({ filter: (template) => template.filename === types.filename })
+      await reloadServer()
+    })
+    nuxt.hook('prepare:types', ({ tsConfig }) => {
+      const buildDir = nuxt.options.buildDir
+      tsConfig.include ||= []
+      tsConfig.include.push(
+        normalize(relative(buildDir, `${dir}/**/*`)),
+        normalize(relative(buildDir, types.dst)),
+      )
+    })
+
     addVitePlugin(clientStylePlugin({ dir, cssRegistry }), { server: false })
 
     nuxt.options.nitro.alias ||= {}
@@ -145,6 +195,7 @@ export default defineNuxtModule<ModuleOptions>({
             `export const url = ${JSON.stringify(bridge.url)}`,
             `export const entry = ${JSON.stringify(entry)}`,
             'export const serverModules = {',
+            `  ${JSON.stringify(DEV_SERVER_IMPORTS_URL)}: () => import(${JSON.stringify(SERVER_IMPORTS_ID)}),`,
             ...SERVER_MODULES.flatMap((id) => {
               const file = resolveModulePath(id, {
                 from: nuxt.options.modulesDir.map((dir) => `${dir}/`),
@@ -204,11 +255,21 @@ export default defineNuxtModule<ModuleOptions>({
     nuxt.options.alias['#trmnl/server'] = resolver.resolve('./runtime/server/index')
     nuxt.options.alias['#trmnl/render'] = resolver.resolve('./runtime/shared/render')
 
+    addImports({ name: 'useTrmnlView', from: resolver.resolve('./runtime/app/view') })
+    // Only resolves in screens: it reads the screens of the `trmnl` environment.
+    addComponent({ name: 'TrmnlScreen', filePath: resolver.resolve('./runtime/app/TrmnlScreen') })
+
     addServerImports([
       { name: 'renderTrmnlScreen', from: resolver.resolve('./runtime/server/render') },
-      { name: 'defineTrmnlSetupHandler', from: resolver.resolve('./runtime/server/setup') },
-      { name: 'defineTrmnlAliasHandler', from: resolver.resolve('./runtime/server/dashboard') },
-      { name: 'defineTrmnlRedirectHandler', from: resolver.resolve('./runtime/server/dashboard') },
+      { name: 'defineTrmnlSetupHandler', from: resolver.resolve('./runtime/server/handler/setup') },
+      {
+        name: 'defineTrmnlAliasHandler',
+        from: resolver.resolve('./runtime/server/handler/dashboard'),
+      },
+      {
+        name: 'defineTrmnlRedirectHandler',
+        from: resolver.resolve('./runtime/server/handler/dashboard'),
+      },
       { name: 'fetchTrmnlCloudScreen', from: resolver.resolve('./runtime/server/cloud') },
     ])
 

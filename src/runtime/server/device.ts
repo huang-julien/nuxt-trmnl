@@ -12,6 +12,7 @@ import { renderTrmnlScreen } from './render'
 import type { RenderedTrmnlScreen } from './render'
 import { applyTrmnlPlaylist } from './playlist'
 import type { TrmnlPlaylistContext, TrmnlPlaylistItem } from './playlist'
+import type { TrmnlDeviceImageQuery } from './schema/image'
 
 export interface TrmnlDevice {
   /** MAC address, from the `ID` header. */
@@ -233,16 +234,13 @@ export async function signTrmnlImageQuery(device: TrmnlDevice) {
 }
 
 export async function verifyTrmnlImageQuery(
-  query: Record<string, unknown>,
+  query: TrmnlDeviceImageQuery,
 ): Promise<TrmnlDevice | null> {
-  const { id, w, h, m, exp, sig } = query
-  if (typeof id !== 'string' || typeof sig !== 'string') return null
-  const expires = Number(exp)
-  if (!(expires > Date.now() / 1000)) return null
-  const device = await createTrmnlDevice(id, {
-    width: Number(w),
-    height: Number(h),
-    model: typeof m === 'string' ? m : undefined,
+  if (!(query.exp > Date.now() / 1000)) return null
+  const device = await createTrmnlDevice(query.id, {
+    width: query.w,
+    height: query.h,
+    model: query.m,
   })
-  return same(sig, await sign('image', imagePayload(device, expires))) ? device : null
+  return same(query.sig, await sign('image', imagePayload(device, query.exp))) ? device : null
 }

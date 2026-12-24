@@ -1,19 +1,21 @@
 <script setup lang="ts">
-// Screens run on the server only. Import server utilities explicitly:
-// Nuxt 5 turns server auto-imports off by default.
-import { getWeather } from '../server/utils/weather'
-
+// Screens run on the server only, so the server's auto-imports work here:
+// `getWeather` comes from `server/utils/weather.ts`.
 const data = await getWeather()
+// 'full' on its own, 'half-vertical', 'half-horizontal' or 'quadrant' inside <TrmnlScreen>
+const { view } = useTrmnlView()
 </script>
 
 <template>
-  <div class="screen">
+  <div class="screen" :class="view">
     <div class="bar"><span>Weather</span><span>{{ data.city }}</span></div>
     <div class="hero">
       <div class="big">{{ data.temp }}°</div>
-      <div class="grad" />
+      <div v-if="view === 'full' || view === 'half-horizontal'" class="grad" />
     </div>
-    <p class="body">Light rain expected after 4 PM. Clearing overnight.</p>
+    <p v-if="view !== 'quadrant'" class="body">
+      Light rain expected after 4 PM. Clearing overnight.
+    </p>
   </div>
 </template>
 
@@ -60,5 +62,12 @@ const data = await getWeather()
   padding: 14px 24px 18px;
   font-size: 20px;
   color: #333;
+}
+.half-horizontal .big,
+.quadrant .big {
+  font-size: 96px;
+}
+.half-horizontal .grad {
+  height: 90px;
 }
 </style>

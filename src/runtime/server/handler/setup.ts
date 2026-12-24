@@ -1,7 +1,7 @@
 import { defineHandler } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
-import { readTrmnlDevice, trmnlApiKey } from './device'
-import type { TrmnlDevice } from './device'
+import { readTrmnlDevice, trmnlApiKey } from '../device'
+import type { TrmnlDevice } from '../device'
 
 /** Return `false` to refuse the device, or a string to accept it with that text on its setup screen. */
 export type TrmnlSetupCallback = (
@@ -10,11 +10,10 @@ export type TrmnlSetupCallback = (
 ) => boolean | string | void | Promise<boolean | string | void>
 
 /**
- * The handler of `GET /api/setup`, the registration call of the TRMNL firmware.
+ * Registration call of the TRMNL firmware.
  * Export it from `server/api/setup.get.ts`: no device can register without that file.
  */
 export function defineTrmnlSetupHandler(callback?: TrmnlSetupCallback) {
-  // The firmware reads `status` from the body: 200 stores the key, 404 shows "MAC not registered".
   return defineHandler(async (event) => {
     const device = await readTrmnlDevice(event)
     if (!device) return { status: 404, message: 'Missing ID header' }

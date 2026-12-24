@@ -38,6 +38,91 @@ npx nuxt module add my-module
 That's it! You can now use My Module in your Nuxt app ✨
 
 
+## Screens
+
+A screen is a Vue component in `screens/`. It is rendered on the server only, so next to the app's auto-imports (composables, components) it also gets the server's:
+
+- everything exported from `server/utils/`
+- the Nitro and h3 utilities (`useStorage`, `defineCachedFunction`…), when
+  `experimental.nitroAutoImports` is on. It is on by default in Nuxt 4 and off in Nuxt 5.
+
+```vue
+<!-- screens/weather.vue -->
+<script setup lang="ts">
+// `getWeather` is exported from `server/utils/weather.ts`
+const weather = await getWeather()
+</script>
+
+<template>
+  <div>{{ weather.temp }}°</div>
+</template>
+```
+
+A screen calls the very functions your server routes call: state kept in a `server/utils` module is shared with them. When the app and the server both auto-import a name, such as `useRuntimeConfig`, a screen gets the app's.
+
+`screens/` is type-checked with the app. The server's auto-imports are declared for that whole TypeScript project, although they only exist in screens at runtime.
+
+## Screens inside a screen
+
+A mashup, several screens on one display, is a screen that shows other screens. `<TrmnlScreen>` renders one in a box of a given size, and you lay the boxes out with your own CSS:
+
+```vue
+<!-- screens/dashboard.vue: a half on the left, two quadrants on the right -->
+<template>
+  <div class="dashboard">
+    <TrmnlScreen name="pihole" view="half-vertical" />
+    <div class="column">
+      <TrmnlScreen name="weather" view="quadrant" />
+      <TrmnlScreen name="agenda" view="quadrant" :props="{ days: 2 }" />
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.dashboard {
+  display: flex;
+  width: 100%;
+  height: 100%;
+}
+.column {
+  display: flex;
+  flex-direction: column;
+}
+</style>
+```
+
+`view` is named after the views of the TRMNL framework and sizes the box from the area of the parent screen: `half-vertical` is half as wide, `half-horizontal` half as high, `quadrant` both. Pass `width` and `height`, in CSS pixels, for anything else, such as a layout with gaps.
+
+A screen reads the area it is rendered in with `useTrmnlView()`, to adapt to it:
+
+```vue
+<script setup lang="ts">
+// view: 'full' on its own, or 'half-vertical', 'half-horizontal', 'quadrant'
+const { view, width, height } = useTrmnlView()
+</script>
+
+<template>
+  <div class="weather" :class="view">
+    <Forecast v-if="view === 'full'" />
+  </div>
+</template>
+```
+
+Playlist items take props, so a layout decided at runtime is one generic screen of yours:
+
+```vue
+<!-- screens/mashup.vue, shown with { screen: 'mashup', props: { screens: ['pihole', 'weather'] } } -->
+<script setup lang="ts">
+defineProps<{ screens: string[] }>()
+</script>
+
+<template>
+  <div style="display: flex; width: 100%; height: 100%">
+    <TrmnlScreen v-for="name in screens" :key="name" :name="name" view="half-vertical" />
+  </div>
+</template>
+```
+
 ## Contribution
 
 <details>
