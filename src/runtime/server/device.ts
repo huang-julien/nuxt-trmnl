@@ -7,6 +7,7 @@ import {
   useRuntimeConfig,
 } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
+import { isTrmnlSide } from '../shared/size'
 import type { RenderedTrmnlScreen } from './render'
 
 export interface TrmnlDevice {
@@ -61,6 +62,12 @@ const number = (value: string | undefined) => {
   return value !== undefined && value !== '' && Number.isFinite(parsed) ? parsed : undefined
 }
 
+// A size the module does not render is not the device's: the firmware sends its panel's, in whole pixels.
+const side = (value: string | undefined, fallback: number) => {
+  const parsed = number(value)
+  return isTrmnlSide(parsed) ? parsed : fallback
+}
+
 export const trmnlApiKey = (id: string) => sign('device', normalizeId(id))
 
 export async function trmnlFriendlyId(id: string) {
@@ -86,8 +93,8 @@ export async function readTrmnlDevice(event: RequestEvent): Promise<TrmnlDevice 
   const id = getRequestHeader(event, 'id')
   if (!id) return null
   return createTrmnlDevice(id, {
-    width: number(getRequestHeader(event, 'width')) || 800,
-    height: number(getRequestHeader(event, 'height')) || 480,
+    width: side(getRequestHeader(event, 'width'), 800),
+    height: side(getRequestHeader(event, 'height'), 480),
     model: getRequestHeader(event, 'model'),
     firmwareVersion: getRequestHeader(event, 'fw-version'),
     batteryVoltage: number(getRequestHeader(event, 'battery-voltage')),

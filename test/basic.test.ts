@@ -23,6 +23,14 @@ describe('ssr', async () => {
     expect(png.getUint8(25)).toBe(0) // grayscale
   })
 
+  it('refuses to render a size that is not whole pixels from 1 to 4096', async () => {
+    for (const width of ['30000', '4097', '0.5', '-5']) {
+      const response = await fetch(`/screen?width=${width}`)
+      expect([width, response.status, response.statusText]).toEqual([width, 400, 'RangeError'])
+    }
+    expect((await fetch('/screen?width=4096')).status).toBe(200)
+  })
+
   it('gives screens the server auto-imports, after the app ones', async () => {
     // `getGreeting` from `server/utils`, `useStorage` from Nitro, `useRuntimeConfig` from the app
     expect(await $fetch('/auto')).toContain('AUTO_IMPORT_MARKER 41 0 true /')
@@ -78,6 +86,22 @@ describe('ssr', async () => {
       })
       expect(closed.status).toBe(404)
       expect(closed.api_key).toBeUndefined()
+    })
+
+    it('renders 800x480 when the device sends a size it cannot have', async () => {
+      const { api_key } = await setup()
+      for (const [Width, Height] of [
+        ['30000', '30000'],
+        ['-5', '480'],
+        ['800.5', '0'],
+        ['1e9', 'tall'],
+      ]) {
+        const { image_url } = await $fetch<{ image_url: string }>('/api/display', {
+          headers: { ID, 'Access-Token': api_key, Width: Width!, Height: Height!, Model: 'x' },
+        })
+        const query = new URL(image_url).searchParams
+        expect([query.get('w'), query.get('h')]).toEqual(['800', '480'])
+      }
     })
 
     it('answers 202 on /api/display without the device key', async () => {
