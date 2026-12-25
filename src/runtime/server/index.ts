@@ -13,4 +13,10 @@ export type { TrmnlDashboardCallback, TrmnlDashboardScreen } from './handler/das
 export { fetchTrmnlCloudScreen } from './cloud'
 export type { FetchTrmnlCloudScreenOptions, TrmnlCloudScreen } from './cloud'
 export type { TrmnlDevice } from './device'
-export type { TrmnlPlaylistCloud, TrmnlPlaylistItem, TrmnlPlaylistScreen } from './playlist'
+export type {
+  TrmnlPlaylistCloud,
+  TrmnlPlaylistItem,
+  TrmnlPlaylistOptions,
+  TrmnlPlaylistScreen,
+  TrmnlPlaylistStorage,
+} from './playlist'

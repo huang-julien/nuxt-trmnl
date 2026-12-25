@@ -138,7 +138,19 @@ describe('ssr', async () => {
       })
     })
 
-    it('goes through the playlist, one item per call and per device', async () => {
+    it('picks the playlist item from the clock without a storage', async () => {
+      const { api_key } = await setup()
+      const display = () =>
+        $fetch<{ image_url: string; filename: string; refresh_rate: number }>('/api/display', {
+          headers: { ID: ID, 'Access-Token': api_key, Model: 'clock' },
+        })
+      const shown = [await display(), await display()]
+      expect(shown[0]!.image_url).toBeTruthy()
+      // the same item both times: each of the three has a refresh rate of its own
+      expect(shown[1]!.refresh_rate).toBe(shown[0]!.refresh_rate)
+    })
+
+    it('goes through the playlist with a storage, one item per call and per device', async () => {
       const { api_key } = await setup()
       const headers = { ID: ID, 'Access-Token': api_key, Model: 'playlist' }
       const display = () =>

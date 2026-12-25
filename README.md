@@ -156,12 +156,16 @@ The display callback picks the screen, there is no default one. A device cannot 
 
 ### Several screens
 
-`nextTrmnlPlaylistScreen()` goes through a list, one item per call and per device. `{ cloud: true }` is the next screen of the device's playlist on trmnl.com, read with `NUXT_TRMNL_CLOUD_API_KEY`.
+`nextTrmnlPlaylistScreen()` picks an item of a list for a device. It keeps no state of its own: the item comes from the clock, each one staying for its `refreshRate`. Give it a `storage` (`useStorage()`, or any object with `getItem` and `setItem`) to go through the list one item per call and per device, across restarts and instances. `{ cloud: true }` is the next screen of the device's playlist on trmnl.com, read with `NUXT_TRMNL_CLOUD_API_KEY`.
 
 ```ts
 // server/api/display.get.ts
 export default defineTrmnlDisplayHandler((event, device) =>
-  nextTrmnlPlaylistScreen(device, ['weather', { screen: 'agenda', refreshRate: 300 }, { cloud: true }]),
+  nextTrmnlPlaylistScreen(
+    device,
+    ['weather', { screen: 'agenda', refreshRate: 300 }, { cloud: true }],
+    { storage: useStorage('trmnl') },
+  ),
 )
 ```
 

@@ -25,7 +25,9 @@ export type { TrmnlDisplayScreen } from './runtime/server/handler/display'
 export type {
   TrmnlPlaylistCloud,
   TrmnlPlaylistItem,
+  TrmnlPlaylistOptions,
   TrmnlPlaylistScreen,
+  TrmnlPlaylistStorage,
 } from './runtime/server/playlist'
 export type { TrmnlScreenView, TrmnlView } from './runtime/shared/view'
 
