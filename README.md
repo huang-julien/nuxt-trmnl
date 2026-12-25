@@ -123,6 +123,48 @@ defineProps<{ screens: string[] }>()
 </template>
 ```
 
+## Device endpoints
+
+The module registers no endpoint for the TRMNL firmware. 
+You write the three it calls, with the handlers the module gives you: they read the device from the request, check its key, render the screen and sign the image URL.
+
+```ts
+// server/api/setup.get.ts: a device registers
+export default defineTrmnlSetupHandler((event, device) => {
+  // return false to refuse the device, or a string to show on its setup screen
+  return device.id === 'AA:BB:CC:DD:EE:FF'
+})
+```
+
+```ts
+// server/api/display.get.ts: a registered device asks for its next image
+export default defineTrmnlDisplayHandler((event, device) => {
+  // a screen name, or { screen, props, refreshRate, depth, devicePixelRatio }
+  return { screen: 'weather', props: { city: 'Paris' }, refreshRate: 600 }
+})
+```
+
+```ts
+// server/api/log.post.ts: a registered device sends its logs
+export default defineTrmnlLogHandler((event, device, logs) => {
+  console.log(device.id, logs)
+})
+```
+
+The setup and log callbacks are optional: without one, the setup handler accepts every device.
+The display callback picks the screen, there is no default one. A device cannot register without `server/api/setup.get.ts`.
+
+### Several screens
+
+`nextTrmnlPlaylistScreen()` goes through a list, one item per call and per device. `{ cloud: true }` is the next screen of the device's playlist on trmnl.com, read with `NUXT_TRMNL_CLOUD_API_KEY`.
+
+```ts
+// server/api/display.get.ts
+export default defineTrmnlDisplayHandler((event, device) =>
+  nextTrmnlPlaylistScreen(device, ['weather', { screen: 'agenda', refreshRate: 300 }, { cloud: true }]),
+)
+```
+
 ## Contribution
 
 <details>

@@ -1,3 +1,3 @@
 import { defineTrmnlAliasHandler } from '#trmnl/server'
 
-export default defineTrmnlAliasHandler()
+export default defineTrmnlAliasHandler(() => ({ screen: 'hello' }))

@@ -10,6 +10,5 @@ export default defineNuxtConfig({
   trmnl: {
     dashboardToken: 'dashboard-secret',
     imagePath: 'trmnl-images/',
-    playlist: ['hello', { screen: 'second', refreshRate: 30 }, { cloud: true }],
   },
 })

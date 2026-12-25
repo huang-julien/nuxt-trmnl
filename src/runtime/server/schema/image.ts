@@ -1,18 +1,8 @@
 import * as v from 'valibot'
-import { integer, props } from './common'
-
-/** The image of a device, as `signTrmnlImageQuery` writes it. */
-export const trmnlDeviceImageQuerySchema = v.object({
-  id: v.pipe(v.string(), v.nonEmpty()),
-  w: integer,
-  h: integer,
-  m: v.optional(v.string()),
-  exp: integer,
-  sig: v.string(),
-})
+import { props } from './common'
 
 /**
- * The image of a screen, as the Redirect handler writes it. The signature covers the query as it was
+ * The image of a screen, as `signTrmnlScreenImage` writes it. The signature covers the query as it was
  * sent, so the values stay strings here and no other parameter is accepted.
  */
 export const trmnlScreenImageQuerySchema = v.strictObject({
@@ -37,10 +27,4 @@ export const trmnlScreenImageQuerySchema = v.strictObject({
   sig: v.string(),
 })
 
-export const trmnlImageQuerySchema = v.union([
-  trmnlScreenImageQuerySchema,
-  trmnlDeviceImageQuerySchema,
-])
-
-export type TrmnlDeviceImageQuery = v.InferOutput<typeof trmnlDeviceImageQuerySchema>
 export type TrmnlScreenImageQuery = v.InferOutput<typeof trmnlScreenImageQuerySchema>

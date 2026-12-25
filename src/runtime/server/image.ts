@@ -1,0 +1,80 @@
+import type { RequestEvent } from 'nuxt/server'
+import { same, sign, trmnlImageName, trmnlImageUrl } from './device'
+import { renderTrmnlScreen } from './render'
+import type { RenderedTrmnlScreen } from './render'
+import type { TrmnlScreenImageQuery } from './schema/image'
+
+export interface TrmnlSignedScreen {
+  screen: string
+  props?: Record<string, unknown>
+  width: number
+  height: number
+  depth: 1 | 2 | 4
+  devicePixelRatio: number
+}
+
+// The firmware keeps the image URL in a 1024-byte buffer.
+const MAX_URL_LENGTH = 1000
+
+// Images the handlers just rendered, by the signature of their URL. Another instance renders again from the URL.
+const rendered = new Map<string, RenderedTrmnlScreen>()
+const MAX_RENDERED = 64
+
+const payload = (query: URLSearchParams) =>
+  [...query]
+    .filter(([name]) => name !== 'sig')
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map((pair) => pair.join('='))
+    .join('&')
+
+/**
+ * Name and signed URL of an image on the module's image route. The URL says how to render the screen again,
+ * and expires after `lifetime` seconds. `url` is `null` when the props do not fit in a URL the firmware accepts.
+ */
+export async function signTrmnlScreenImage(
+  event: RequestEvent,
+  image: RenderedTrmnlScreen,
+  options: TrmnlSignedScreen,
+  lifetime: number,
+): Promise<{ filename: string; url: string | null }> {
+  const filename = await trmnlImageName(image)
+  const query = new URLSearchParams({
+    s: options.screen,
+    w: String(options.width),
+    h: String(options.height),
+    d: String(options.depth),
+    r: String(options.devicePixelRatio),
+    exp: String(Math.floor(Date.now() / 1000) + lifetime),
+  })
+  if (options.props) query.set('p', JSON.stringify(options.props))
+  const signature = await sign('screen', payload(query))
+  query.set('sig', signature)
+
+  const url = trmnlImageUrl(event, filename, query.toString())
+  if (url.length > MAX_URL_LENGTH) return { filename, url: null }
+
+  rendered.set(signature, image)
+  if (rendered.size > MAX_RENDERED) rendered.delete(rendered.keys().next().value!)
+  return { filename, url }
+}
+
+export async function renderTrmnlSignedScreen(
+  values: TrmnlScreenImageQuery,
+  event: RequestEvent,
+): Promise<RenderedTrmnlScreen | null> {
+  if (!(Number(values.exp) > Date.now() / 1000)) return null
+  const query = new URLSearchParams(values)
+  if (!same(values.sig, await sign('screen', payload(query)))) return null
+
+  return (
+    rendered.get(values.sig) ||
+    renderTrmnlScreen(values.s, {
+      width: Number(values.w),
+      height: Number(values.h),
+      depth: Number(values.d) as 1 | 2 | 4,
+      devicePixelRatio: Number(values.r),
+      props: values.p ? JSON.parse(values.p) : undefined,
+      event,
+    })
+  )
+}

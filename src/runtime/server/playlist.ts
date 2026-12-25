@@ -1,5 +1,7 @@
 import { fetchTrmnlCloudScreen } from './cloud'
-import type { TrmnlDevice, TrmnlDisplayContext } from './device'
+import { trmnlConfig } from './device'
+import type { TrmnlDevice } from './device'
+import type { TrmnlDisplayScreen } from './handler/display'
 
 export interface TrmnlPlaylistScreen {
   /** Name of a screen of the `dir` directory. */
@@ -26,12 +28,6 @@ export interface TrmnlPlaylistCloud {
 /** A screen name, a screen with its props, or a slot for the screens of a TRMNL dashboard. */
 export type TrmnlPlaylistItem = string | TrmnlPlaylistScreen | TrmnlPlaylistCloud
 
-export interface TrmnlPlaylistContext {
-  device: TrmnlDevice
-  /** The screens this device goes through, one per `/api/display` call. Starts as the module's `playlist` option. */
-  playlist: TrmnlPlaylistItem[]
-}
-
 interface PlaylistConfig {
   refreshRate: number
   cloudApiKey?: string
@@ -57,20 +53,12 @@ function clockIndex(items: TrmnlPlaylistItem[], config: PlaylistConfig) {
   )
 }
 
-async function apply(
-  context: TrmnlDisplayContext,
+async function resolve(
   item: TrmnlPlaylistItem,
   config: PlaylistConfig,
-  advance: boolean,
-) {
-  if (typeof item === 'string') {
-    context.screen = item
-    return true
-  }
-  if (!isCloud(item)) {
-    Object.assign(context, item)
-    return true
-  }
+): Promise<TrmnlDisplayScreen | null> {
+  if (typeof item === 'string') return { screen: item }
+  if (!isCloud(item)) return item
 
   const apiKey = item.cloud === true ? config.cloudApiKey : item.cloud
   if (!apiKey) {
@@ -79,35 +67,38 @@ async function apply(
         '[nuxt-trmnl] `trmnl.cloudApiKey` is not set (`NUXT_TRMNL_CLOUD_API_KEY`): `{ cloud: true }` playlist items are skipped.',
       )
     warned = true
-    return false
+    return null
   }
-  const cloud = await fetchTrmnlCloudScreen(apiKey, { advance, baseUrl: item.baseUrl }).catch(
+  const cloud = await fetchTrmnlCloudScreen(apiKey, { advance: true, baseUrl: item.baseUrl }).catch(
     () => null,
   )
-  if (!cloud) return false
-  context.image = { url: cloud.url, filename: cloud.filename }
-  context.refreshRate = item.refreshRate || cloud.refreshRate
-  return true
+  if (!cloud) return null
+  return {
+    image: { url: cloud.url, filename: cloud.filename },
+    refreshRate: item.refreshRate || cloud.refreshRate,
+  }
 }
 
-export async function applyTrmnlPlaylist(
-  context: TrmnlDisplayContext,
+/**
+ * The next item of `items` for this device, one per call: return it from a `defineTrmnlDisplayHandler()` callback.
+ * Cloud items with nothing to show are skipped. `undefined` when no item can be shown.
+ */
+export async function nextTrmnlPlaylistScreen(
+  device: TrmnlDevice,
   items: TrmnlPlaylistItem[],
-  config: PlaylistConfig,
-  advance: boolean,
-) {
+): Promise<TrmnlDisplayScreen | undefined> {
   if (!items.length) return
 
-  const { id } = context.device
-  const last = positions.get(id)
-  let index =
-    last === undefined ? clockIndex(items, config) : (advance ? last + 1 : last) % items.length
+  const config = trmnlConfig()
+  const last = positions.get(device.id)
+  let index = last === undefined ? clockIndex(items, config) : (last + 1) % items.length
 
   for (let tries = 0; tries < items.length; tries++, index = (index + 1) % items.length) {
-    if (!(await apply(context, items[index]!, config, advance))) continue
-    positions.delete(id)
-    positions.set(id, index)
+    const screen = await resolve(items[index]!, config)
+    if (!screen) continue
+    positions.delete(device.id)
+    positions.set(device.id, index)
     if (positions.size > MAX_POSITIONS) positions.delete(positions.keys().next().value!)
-    return
+    return screen
   }
 }

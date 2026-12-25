@@ -15,7 +15,7 @@ export interface FetchTrmnlCloudScreenOptions {
 /**
  * The screen the TRMNL dashboard shows on a device registered there.
  * `accessToken` is that device's API key, from its settings on the dashboard.
- * Assign the result to `context.image` in a `trmnl:display` hook. `null` when the cloud has nothing to show.
+ * Return it as `image` from a `defineTrmnlDisplayHandler()` callback. `null` when the cloud has nothing to show.
  */
 export async function fetchTrmnlCloudScreen(
   accessToken: string,

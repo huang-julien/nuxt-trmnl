@@ -5,14 +5,9 @@ import {
   getRequestHeaders,
   getRequestURL,
   useRuntimeConfig,
-  useServerHooks,
 } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
-import { renderTrmnlScreen } from './render'
 import type { RenderedTrmnlScreen } from './render'
-import { applyTrmnlPlaylist } from './playlist'
-import type { TrmnlPlaylistContext, TrmnlPlaylistItem } from './playlist'
-import type { TrmnlDeviceImageQuery } from './schema/image'
 
 export interface TrmnlDevice {
   /** MAC address, from the `ID` header. */
@@ -29,51 +24,15 @@ export interface TrmnlDevice {
   headers: Record<string, string>
 }
 
-export interface TrmnlDisplayContext {
-  device: TrmnlDevice
-  /** Screen to render. */
-  screen: string
-  props?: Record<string, unknown>
-  /** Seconds until the device asks again. */
-  refreshRate: number
-  depth: 1 | 2 | 4
-  devicePixelRatio: number
-  /** An image served elsewhere, shown in place of `screen`. See `fetchTrmnlCloudScreen`. */
-  image?: { url: string; filename: string }
-}
-
-export interface TrmnlLogContext {
-  device: TrmnlDevice
-  logs: Array<Record<string, unknown>>
-}
-
-export interface TrmnlServerHooks {
-  /** Change `context.playlist` to give a device a playlist of its own. */
-  'trmnl:playlist': (context: TrmnlPlaylistContext, event: RequestEvent) => void | Promise<void>
-  /** Runs once the playlist has picked a screen: what it sets on `context` wins. */
-  'trmnl:display': (context: TrmnlDisplayContext, event: RequestEvent) => void | Promise<void>
-  'trmnl:log': (context: TrmnlLogContext, event: RequestEvent) => void | Promise<void>
-}
-
 interface TrmnlRuntimeConfig {
-  screen?: string
   refreshRate: number
   dashboardToken?: string
   imagePath: string
-  playlist?: TrmnlPlaylistItem[]
   cloudApiKey?: string
 }
 
 export const trmnlConfig = () =>
   (useRuntimeConfig() as unknown as { trmnl: TrmnlRuntimeConfig }).trmnl
-
-export const trmnlHooks = () =>
-  useServerHooks() as unknown as {
-    callHook<Name extends keyof TrmnlServerHooks>(
-      name: Name,
-      ...args: Parameters<TrmnlServerHooks[Name]>
-    ): Promise<void> | void
-  }
 
 const encoder = new TextEncoder()
 
@@ -160,87 +119,4 @@ export function trmnlImageUrl(event: RequestEvent, filename: string, query: stri
     })
   const { origin } = getRequestURL(event, { xForwardedHost: true, xForwardedProto: true })
   return `${origin}${imagePath}/${filename}.png?${query}`
-}
-
-export interface TrmnlDeviceScreen {
-  context: TrmnlDisplayContext
-  /** Unset when the hook gave `context.image`. */
-  image?: RenderedTrmnlScreen
-  /** Content hash: the firmware keeps the image it has when the name does not change. */
-  filename: string
-}
-
-const rendered = new Map<string, TrmnlDeviceScreen>()
-const MAX_RENDERED = 64
-
-export const takeTrmnlDeviceScreen = (id: string, filename: string) => {
-  const screen = rendered.get(id)
-  return screen?.filename === filename ? screen : undefined
-}
-
-/** `advance` moves the device to the next item of its playlist: on for `/api/display`, off to render its image again. */
-export async function renderTrmnlDeviceScreen(
-  device: TrmnlDevice,
-  event: RequestEvent,
-  advance = false,
-): Promise<TrmnlDeviceScreen | null> {
-  const config = trmnlConfig()
-  const context: TrmnlDisplayContext = {
-    device,
-    screen: config.screen || '',
-    refreshRate: config.refreshRate,
-    depth: 2,
-    devicePixelRatio: 1,
-  }
-  const playlist: TrmnlPlaylistContext = { device, playlist: [...(config.playlist || [])] }
-  await trmnlHooks().callHook('trmnl:playlist', playlist, event)
-  await applyTrmnlPlaylist(context, playlist.playlist, config, advance)
-  await trmnlHooks().callHook('trmnl:display', context, event)
-  if (context.image) return { context, filename: context.image.filename }
-
-  const image = await renderTrmnlScreen(context.screen, {
-    width: device.width,
-    height: device.height,
-    depth: context.depth,
-    devicePixelRatio: context.devicePixelRatio,
-    props: context.props,
-    event,
-  })
-  if (!image) return null
-
-  const screen = { context, image, filename: await trmnlImageName(image) }
-  rendered.delete(device.id)
-  rendered.set(device.id, screen)
-  if (rendered.size > MAX_RENDERED) rendered.delete(rendered.keys().next().value!)
-  return screen
-}
-
-const IMAGE_URL_LIFETIME = 300
-
-const imagePayload = (device: TrmnlDevice, expires: number) =>
-  [device.id, device.width, device.height, device.model || '', expires].join('|')
-
-export async function signTrmnlImageQuery(device: TrmnlDevice) {
-  const expires = Math.floor(Date.now() / 1000) + IMAGE_URL_LIFETIME
-  const query = new URLSearchParams({
-    id: device.id,
-    w: String(device.width),
-    h: String(device.height),
-    exp: String(expires),
-  })
-  if (device.model) query.set('m', device.model)
-  query.set('sig', await sign('image', imagePayload(device, expires)))
-  return query.toString()
-}
-
-export async function verifyTrmnlImageQuery(
-  query: TrmnlDeviceImageQuery,
-): Promise<TrmnlDevice | null> {
-  if (!(query.exp > Date.now() / 1000)) return null
-  const device = await createTrmnlDevice(query.id, {
-    width: query.w,
-    height: query.h,
-    model: query.m,
-  })
-  return same(query.sig, await sign('image', imagePayload(device, query.exp))) ? device : null
 }

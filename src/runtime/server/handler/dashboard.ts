@@ -1,16 +1,15 @@
 import { createError, defineHandler, getValidatedQuery } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
-import { same, sign, trmnlConfig, trmnlImageName, trmnlImageUrl } from '../device'
+import { same, trmnlConfig } from '../device'
+import { signTrmnlScreenImage } from '../image'
 import { renderTrmnlScreen } from '../render'
-import type { RenderedTrmnlScreen } from '../render'
 import { trmnlImageResponse } from '../response'
 import { notFound } from '../schema/common'
 import { trmnlDashboardQuerySchema } from '../schema/dashboard'
-import type { TrmnlScreenImageQuery } from '../schema/image'
 
 export interface TrmnlDashboardScreen {
-  /** @default the module's `screen` option */
-  screen?: string
+  /** Name of the screen to render. */
+  screen: string
   props?: Record<string, unknown>
   /** @default 800 */
   width?: number
@@ -23,10 +22,10 @@ export interface TrmnlDashboardScreen {
   refreshRate?: number
 }
 
-/** Return `false` to refuse the request. */
+/** Return the screen to show, or `false` to refuse the request. */
 export type TrmnlDashboardCallback = (
   event: RequestEvent,
-) => TrmnlDashboardScreen | false | void | Promise<TrmnlDashboardScreen | false | void>
+) => TrmnlDashboardScreen | false | Promise<TrmnlDashboardScreen | false>
 
 let warned = false
 
@@ -35,9 +34,9 @@ type ResolvedScreen = Required<Omit<TrmnlDashboardScreen, 'props'>> &
 
 async function resolve(
   event: RequestEvent,
-  callback?: TrmnlDashboardCallback,
+  callback: TrmnlDashboardCallback,
 ): Promise<ResolvedScreen> {
-  const { dashboardToken, screen, refreshRate } = trmnlConfig()
+  const { dashboardToken, refreshRate } = trmnlConfig()
   if (!dashboardToken) {
     if (!warned)
       console.warn(
@@ -49,8 +48,8 @@ async function resolve(
   const { token } = await getValidatedQuery(event, trmnlDashboardQuerySchema, { onError: notFound })
   if (!same(token, dashboardToken)) throw createError({ status: 404 })
 
-  const result = await callback?.(event)
-  if (result === false) throw createError({ status: 404 })
+  const result = await callback(event)
+  if (!result) throw createError({ status: 404 })
   return {
     width: 800,
     height: 480,
@@ -58,7 +57,6 @@ async function resolve(
     devicePixelRatio: 1,
     refreshRate,
     ...result,
-    screen: result?.screen || screen || '',
   }
 }
 
@@ -68,7 +66,7 @@ const render = (options: ResolvedScreen, event: RequestEvent) =>
 /**
  * The image of a screen, for the URL of TRMNL's Alias plugin: `https://<host>/<route>?token=<trmnl.dashboardToken>`.
  */
-export function defineTrmnlAliasHandler(callback?: TrmnlDashboardCallback) {
+export function defineTrmnlAliasHandler(callback: TrmnlDashboardCallback) {
   return defineHandler(async (event) => {
     const image = await render(await resolve(event, callback), event)
     if (!image) throw createError({ status: 404 })
@@ -77,62 +75,23 @@ export function defineTrmnlAliasHandler(callback?: TrmnlDashboardCallback) {
 }
 
 const URL_LIFETIME = 24 * 60 * 60
-// The firmware keeps the image URL in a 1024-byte buffer.
-const MAX_URL_LENGTH = 1000
-
-const payload = (query: URLSearchParams) =>
-  [...query]
-    .filter(([name]) => name !== 'sig')
-    .sort(([a], [b]) => (a < b ? -1 : 1))
-    .map((pair) => pair.join('='))
-    .join('&')
 
 /**
  * The JSON TRMNL's Redirect plugin polls: `https://<host>/<route>?token=<trmnl.dashboardToken>`.
  * The image URL it answers with is signed and expires after a day.
  */
-export function defineTrmnlRedirectHandler(callback?: TrmnlDashboardCallback) {
+export function defineTrmnlRedirectHandler(callback: TrmnlDashboardCallback) {
   return defineHandler(async (event) => {
     const options = await resolve(event, callback)
     const image = await render(options, event)
     if (!image) throw createError({ status: 404 })
 
-    const filename = await trmnlImageName(image)
-    const query = new URLSearchParams({
-      s: options.screen,
-      w: String(options.width),
-      h: String(options.height),
-      d: String(options.depth),
-      r: String(options.devicePixelRatio),
-      exp: String(Math.floor(Date.now() / 1000) + URL_LIFETIME),
-    })
-    if (options.props) query.set('p', JSON.stringify(options.props))
-    query.set('sig', await sign('screen', payload(query)))
-
-    const url = trmnlImageUrl(event, filename, query.toString())
-    if (url.length > MAX_URL_LENGTH)
+    const { filename, url } = await signTrmnlScreenImage(event, image, options, URL_LIFETIME)
+    if (!url)
       throw createError({
         status: 500,
         statusText: 'The props of this screen do not fit in an image URL',
       })
     return { filename, url, refresh_rate: options.refreshRate }
-  })
-}
-
-export async function renderTrmnlSignedScreen(
-  values: TrmnlScreenImageQuery,
-  event: RequestEvent,
-): Promise<RenderedTrmnlScreen | null> {
-  if (!(Number(values.exp) > Date.now() / 1000)) return null
-  const query = new URLSearchParams(values)
-  if (!same(values.sig, await sign('screen', payload(query)))) return null
-
-  return renderTrmnlScreen(values.s, {
-    width: Number(values.w),
-    height: Number(values.h),
-    depth: Number(values.d) as 1 | 2 | 4,
-    devicePixelRatio: Number(values.r),
-    props: values.p ? JSON.parse(values.p) : undefined,
-    event,
   })
 }

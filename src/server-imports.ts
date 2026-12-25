@@ -24,8 +24,7 @@ export interface ServerImportsContext {
 
 /**
  * Makes the server's auto-imports (`server/utils`, and Nitro's own when they are on) available
- * in screens and in the server code they import. A screen never bundles them: it reads them
- * from the server's `#imports`, so it shares the instances the server routes use.
+ * in screens and in the server code they import. 
  */
 export function createServerImports(context: ServerImportsContext) {
   let source: Unimport | undefined

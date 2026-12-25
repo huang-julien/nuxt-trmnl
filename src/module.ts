@@ -15,31 +15,19 @@ import {
   defineNuxtModule,
   isNuxtMajorVersion,
   updateTemplates,
-  useLogger,
 } from '@nuxt/kit'
 import { ENVIRONMENT, clientStylePlugin, screenEnvironmentPlugins } from './build'
 import { createDevBridge } from './dev-bridge'
 import { DEV_SERVER_IMPORTS_URL, SERVER_IMPORTS_ID, createServerImports } from './server-imports'
-import type { TrmnlServerHooks } from './runtime/server/device'
-import type { TrmnlPlaylistItem } from './runtime/server/playlist'
 
-export type {
-  TrmnlDevice,
-  TrmnlDisplayContext,
-  TrmnlLogContext,
-  TrmnlServerHooks,
-} from './runtime/server/device'
+export type { TrmnlDevice } from './runtime/server/device'
+export type { TrmnlDisplayScreen } from './runtime/server/handler/display'
 export type {
   TrmnlPlaylistCloud,
-  TrmnlPlaylistContext,
   TrmnlPlaylistItem,
   TrmnlPlaylistScreen,
 } from './runtime/server/playlist'
 export type { TrmnlScreenView, TrmnlView } from './runtime/shared/view'
-
-declare module 'nuxt/schema' {
-  interface NuxtServerHooks extends TrmnlServerHooks {}
-}
 
 export interface ModuleOptions {
   /**
@@ -49,37 +37,12 @@ export interface ModuleOptions {
    */
   dir: string
   /**
-   * Register `/api/display` and `/api/log`, the endpoints the TRMNL firmware calls once registered.
-   * `/api/setup` is yours: export `defineTrmnlSetupHandler()` from `server/api/setup.get.ts`, or turn `setup` on.
-   * @default true
-   */
-  api: boolean
-  /**
-   * Register `/api/setup` as well, accepting every device that asks.
-   * Leave it off to decide which devices register, in a `server/api/setup.get.ts` of your own.
-   * @default false
-   */
-  setup: boolean
-  /**
-   * Screen `/api/display` shows unless a `trmnl:display` hook picks another.
-   * @default the first screen of `dir`
-   */
-  screen?: string
-  /**
-   * Screens `/api/display` goes through, one per call and per device, in place of `screen`:
-   * a screen name, `{ screen, props, refreshRate }`, or `{ cloud: true }` for the next screen of a TRMNL dashboard.
-   * `{ cloud: true }` reads the dashboard with the `cloudApiKey` option.
-   * A `trmnl:playlist` hook can give a device a list of its own.
-   * @example ['weather', { screen: 'agenda', refreshRate: 300 }, { cloud: true }]
-   */
-  playlist?: TrmnlPlaylistItem[]
-  /**
-   * API key of the device on trmnl.com whose dashboard `{ cloud: true }` playlist items show.
+   * API key of the device on trmnl.com whose dashboard `{ cloud: true }` items of `nextTrmnlPlaylistScreen()` show.
    * A shortcut for `runtimeConfig.trmnl.cloudApiKey`: set either, or `NUXT_TRMNL_CLOUD_API_KEY`.
    */
   cloudApiKey?: string
   /**
-   * Seconds a device sleeps between two `/api/display` calls.
+   * Seconds a device sleeps between two `/api/display` calls, unless the display handler says otherwise.
    * @default 900
    */
   refreshRate: number
@@ -90,8 +53,8 @@ export interface ModuleOptions {
    */
   dashboardToken?: string
   /**
-   * Path of the route that serves the images `/api/display` and `defineTrmnlRedirectHandler()` link to.
-   * It answers only to the signed URLs they give out. `false` skips the route; `api` must be off then.
+   * Path of the route that serves the images `defineTrmnlDisplayHandler()` and `defineTrmnlRedirectHandler()` link to.
+   * It answers only to the signed URLs they give out. `false` skips the route: both handlers answer 500 then.
    * @default '/api/trmnl/image'
    */
   imagePath: string | false
@@ -108,8 +71,6 @@ export default defineNuxtModule<ModuleOptions>({
   },
   defaults: {
     dir: 'screens',
-    api: true,
-    setup: false,
     imagePath: '/api/trmnl/image',
     refreshRate: 900,
   },
@@ -263,6 +224,12 @@ export default defineNuxtModule<ModuleOptions>({
       { name: 'renderTrmnlScreen', from: resolver.resolve('./runtime/server/render') },
       { name: 'defineTrmnlSetupHandler', from: resolver.resolve('./runtime/server/handler/setup') },
       {
+        name: 'defineTrmnlDisplayHandler',
+        from: resolver.resolve('./runtime/server/handler/display'),
+      },
+      { name: 'defineTrmnlLogHandler', from: resolver.resolve('./runtime/server/handler/log') },
+      { name: 'nextTrmnlPlaylistScreen', from: resolver.resolve('./runtime/server/playlist') },
+      {
         name: 'defineTrmnlAliasHandler',
         from: resolver.resolve('./runtime/server/handler/dashboard'),
       },
@@ -276,10 +243,8 @@ export default defineNuxtModule<ModuleOptions>({
     const imagePath = options.imagePath ? `/${options.imagePath.replace(/^\/+|\/+$/g, '')}` : ''
 
     nuxt.options.runtimeConfig.trmnl = {
-      screen: options.screen || scan()[0]?.replace(/\.vue$/, '') || '',
       refreshRate: options.refreshRate,
       dashboardToken: options.dashboardToken || '',
-      playlist: options.playlist || [],
       cloudApiKey:
         options.cloudApiKey ||
         (nuxt.options.runtimeConfig.trmnl as { cloudApiKey?: string } | undefined)?.cloudApiKey ||
@@ -291,57 +256,6 @@ export default defineNuxtModule<ModuleOptions>({
         route: `${imagePath}/:name`,
         method: 'get',
         handler: resolver.resolve('./runtime/server/api/image'),
-      })
-    } else if (options.api) {
-      throw new Error(
-        '[nuxt-trmnl] `/api/display` links to the image route. Set `trmnl.api: false` as well, or give `trmnl.imagePath` a path.',
-      )
-    }
-
-    if (options.api) {
-      addServerHandler({
-        route: '/api/display',
-        method: 'get',
-        handler: resolver.resolve('./runtime/server/api/display'),
-      })
-      addServerHandler({
-        route: '/api/log',
-        method: 'post',
-        handler: resolver.resolve('./runtime/server/api/log'),
-      })
-      if (options.setup) {
-        addServerHandler({
-          route: '/api/setup',
-          method: 'get',
-          handler: resolver.resolve('./runtime/server/api/setup'),
-        })
-      }
-
-      nuxt.hook('modules:done', () => {
-        const files = nuxt.options._layers.flatMap((layer) => {
-          const serverDir = resolver.resolve(
-            layer.config.srcDir,
-            layer.config.serverDir || 'server',
-          )
-          return [
-            'api/setup',
-            'api/setup.get',
-            'api/setup/index',
-            'api/setup/index.get',
-            'routes/api/setup',
-            'routes/api/setup.get',
-          ].flatMap((name) =>
-            ['ts', 'js', 'mjs'].map((extension) => `${serverDir}/${name}.${extension}`),
-          )
-        })
-        if (
-          files.some((file) => existsSync(file)) ||
-          nuxt.options.serverHandlers.some((handler) => handler.route === '/api/setup')
-        )
-          return
-        useLogger('nuxt-trmnl').warn(
-          'No `/api/setup` route: devices cannot register. Create `server/api/setup.get.ts` with `export default defineTrmnlSetupHandler()`, or set `trmnl.setup: true` to accept every device.',
-        )
       })
     }
 

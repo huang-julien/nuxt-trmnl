@@ -77,6 +77,19 @@ describe('ssr', async () => {
       expect(await $fetch('/api/display', { headers: { ID: ID, 'Access-Token': 'nope' } })).toEqual(
         { status: 202 },
       )
+      const { api_key } = await setup()
+      expect(
+        await $fetch('/api/display', {
+          headers: { ID: ID, 'Access-Token': api_key, Model: 'refused' },
+        }),
+      ).toEqual({ status: 202 })
+    })
+
+    it('leaves the device as it is when the handler picks no screen', async () => {
+      const { api_key } = await setup()
+      expect(
+        await $fetch('/api/display', { headers: { ID: ID, 'Access-Token': api_key } }),
+      ).toEqual({ status: 0, refresh_rate: 900 })
     })
 
     it('renders the screen at the device size behind a signed url', async () => {
@@ -113,7 +126,7 @@ describe('ssr', async () => {
       expect((await fetch(url.pathname + url.search)).status).toBe(404)
     })
 
-    it('shows an image served elsewhere when the hook gives one', async () => {
+    it('shows an image served elsewhere when the handler gives one', async () => {
       const { api_key } = await setup()
       const display = await $fetch<{ image_url: string; filename: string }>('/api/display', {
         headers: { ID: ID, 'Access-Token': api_key, Model: 'cloud' },
@@ -171,6 +184,7 @@ describe('ssr', async () => {
         body: JSON.stringify({ logs: [{ message: 'hi' }] }),
       })
       expect(response.status).toBe(204)
+      expect(await $fetch('/logs')).toEqual([`${ID} 1`])
     })
   })
 
