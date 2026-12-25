@@ -2,7 +2,7 @@ import * as v from 'valibot'
 import { props } from './common'
 
 /**
- * The image of a screen, as `signTrmnlScreenImage` writes it. The signature covers the query as it was
+ * The image of a screen, as `signTrmnlScreenImage` writes it. The signature covers the file name and the query as it was
  * sent, so the values stay strings here and no other parameter is accepted.
  */
 export const trmnlScreenImageQuerySchema = v.strictObject({

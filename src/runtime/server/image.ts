@@ -17,10 +17,12 @@ export interface TrmnlSignedScreen {
 const MAX_URL_LENGTH = 1000
 
 // Images the handlers just rendered, by the signature of their URL. Another instance renders again from the URL.
+// The signature covers the name, a hash of the image: two images never share an entry.
 const rendered = new Map<string, RenderedTrmnlScreen>()
 const MAX_RENDERED = 64
 
-const payload = (query: URLSearchParams) =>
+const payload = (filename: string, query: URLSearchParams) =>
+  `${filename}?` +
   [...query]
     .filter(([name]) => name !== 'sig')
     .sort(([a], [b]) => (a < b ? -1 : 1))
@@ -47,7 +49,7 @@ export async function signTrmnlScreenImage(
     exp: String(Math.floor(Date.now() / 1000) + lifetime),
   })
   if (options.props) query.set('p', JSON.stringify(options.props))
-  const signature = await sign('screen', payload(query))
+  const signature = await sign('screen', payload(filename, query))
   query.set('sig', signature)
 
   const url = trmnlImageUrl(event, filename, query.toString())
@@ -58,13 +60,15 @@ export async function signTrmnlScreenImage(
   return { filename, url }
 }
 
+/** The image behind a URL of `signTrmnlScreenImage`: `filename` is its name in the path, without `.png`. */
 export async function renderTrmnlSignedScreen(
+  filename: string,
   values: TrmnlScreenImageQuery,
   event: RequestEvent,
 ): Promise<RenderedTrmnlScreen | null> {
   if (!(Number(values.exp) > Date.now() / 1000)) return null
   const query = new URLSearchParams(values)
-  if (!same(values.sig, await sign('screen', payload(query)))) return null
+  if (!same(values.sig, await sign('screen', payload(filename, query)))) return null
 
   return (
     rendered.get(values.sig) ||

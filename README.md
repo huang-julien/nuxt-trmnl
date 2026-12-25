@@ -284,6 +284,7 @@ export default defineTrmnlDisplayHandler(async () => {
 
 Two things to keep in mind:
 
+- **Pass what differs between devices as props.** An image is drawn again from its URL when your server no longer has it in memory, and that request is not the device's `/api/display` call. A screen that reads the device from the request would draw something else then.
 - **Keep props small.** They travel in the image URL, which the firmware limits to about 1000 characters. Pass ids, and let the screen fetch its data.
 - **Refuse a device in the display handler too.** Device keys are derived from the MAC address and `NUXT_APP_SECRET`, and nothing is stored. Refusing a device in the setup handler does not take back a key it already has.
 

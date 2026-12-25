@@ -169,6 +169,8 @@ describe('ssr', async () => {
       expect(png.getUint32(16)).toBe(400)
       expect(png.getUint32(20)).toBe(300)
 
+      // the signature is for this image: it does not open another name
+      expect((await fetch(`/trmnl-images/${'0'.repeat(24)}.png${url.search}`)).status).toBe(404)
       url.searchParams.set('w', '800')
       expect((await fetch(url.pathname + url.search)).status).toBe(404)
       expect((await fetch(url.pathname)).status).toBe(404)
