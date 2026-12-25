@@ -1,12 +1,3 @@
-<!--
-Get your module up and running quickly.
-
-Find and replace all on all files (CMD+SHIFT+F):
-- Name: My Module
-- Package name: my-module
-- Description: My new Nuxt module
--->
-
 # nuxt-trmnl
 
 [![npm version][npm-version-src]][npm-version-href]
@@ -14,59 +5,101 @@ Find and replace all on all files (CMD+SHIFT+F):
 [![License][license-src]][license-href]
 [![Nuxt][nuxt-src]][nuxt-href]
 
-Bring Your Own Server (BYOS) for your TRMNL e-ink screen with Nuxt server and write your screens in Vue JS
+Bring Your Own Server (BYOS) for your TRMNL e-ink screen with a Nuxt server, and write your screens in Vue.
 
 - [✨ &nbsp;Release Notes](/CHANGELOG.md)
-<!-- - [🏀 Online playground](https://stackblitz.com/github/your-org/my-module?file=playground%2Fapp.vue) -->
-<!-- - [📖 &nbsp;Documentation](https://example.com) -->
 
 ## Features
 
-<!-- Highlight some of the features your module provide here -->
-- ⛰ &nbsp;Foo
-- 🚠 &nbsp;Bar
-- 🌲 &nbsp;Baz
+- Write your own screens as Vue SFCs
+- Provide screens to the TRMNL dashboard as third-party plugins
+- Or Bring Your Own Server (BYOS) to your TRMNL
+- Preview your screens in dev at `/__trmnl__/<screen>.png`
+
+## Requirements
+
+- Nuxt 4: set `experimental.viteEnvironmentApi: true` in your `nuxt.config`. The module throws at startup without it.
+- Nuxt 5: nothing to set, the Vite Environment API is always on.
+- In production: set `NUXT_APP_SECRET`, 32 characters or more. Device keys and image URLs are signed with it.
 
 ## Quick Setup
 
-Install the module to your Nuxt application with one command:
-
 ```bash
-npx nuxt module add my-module
+npx nuxt module add nuxt-trmnl
 ```
 
-That's it! You can now use My Module in your Nuxt app ✨
+```ts
+// nuxt.config.ts
+export default defineNuxtConfig({
+  modules: ['nuxt-trmnl'],
+  // Nuxt 4 only: remove this line on Nuxt 5
+  experimental: { viteEnvironmentApi: true },
+})
+```
 
+## Create your own screens
 
-## Screens
+A screen is a Vue component in `screens/`. Its file name defines its name.
 
-A screen is a Vue component in `screens/`. It is rendered on the server only, so next to the app's auto-imports (composables, components) it also gets the server's:
-
-- everything exported from `server/utils/`
-- the Nitro and h3 utilities (`useStorage`, `defineCachedFunction`…), when
-  `experimental.nitroAutoImports` is on. It is on by default in Nuxt 4 and off in Nuxt 5.
-
-```vue
+```html
 <!-- screens/weather.vue -->
 <script setup lang="ts">
+defineProps<{ city?: string }>()
 // `getWeather` is exported from `server/utils/weather.ts`
 const weather = await getWeather()
 </script>
 
 <template>
-  <div>{{ weather.temp }}°</div>
+  <div class="weather">{{ weather.temp }}°</div>
 </template>
+
+<style scoped>
+.weather {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  font-size: 120px;
+}
+</style>
 ```
 
-A screen calls the very functions your server routes call: state kept in a `server/utils` module is shared with them. When the app and the server both auto-import a name, such as `useRuntimeConfig`, a screen gets the app's.
+### Preview
 
-`screens/` is type-checked with the app. The server's auto-imports are declared for that whole TypeScript project, although they only exist in screens at runtime.
+You can preview your screens in dev mode:
 
-## Screens inside a screen
+- `/__trmnl__/weather.png` sends the image a device would get
+- `/__trmnl__/weather.html` sends the HTML it is drawn from
 
-A mashup, several screens on one display, is a screen that shows other screens. `<TrmnlScreen>` renders one in a box of a given size, and you lay the boxes out with your own CSS:
+Both take `width`, `height`, `depth` (1, 2 or 4), `dpr` and `props` (a JSON object) in the query:
 
-```vue
+```
+/__trmnl__/weather.png?width=800&height=480&depth=2&props={"city":"Paris"}
+```
+
+These routes do not exist in production.
+
+### What a screen can use
+
+A screen is rendered on the server only. Next to the app's auto-imports (composables, components), it also gets the server's:
+
+- everything exported from `server/utils/`
+- the Nitro and h3 utilities (`useStorage`, `defineCachedFunction`…), when `experimental.nitroAutoImports` is on. It is on by default in Nuxt 4 and off in Nuxt 5.
+
+A screen calls the same functions as your server routes, so state kept in a `server/utils` module is shared with them.
+
+When the app and the server both auto-import a name, such as `useRuntimeConfig`, a screen gets the app's one.
+
+`screens/` is type-checked with the app. The server's auto-imports are declared for that whole TypeScript project, but at runtime they only exist in screens.
+
+### Screens inside a screen
+
+A mashup shows several screens on one display. To make one, write a screen that shows other screens.
+
+`<TrmnlScreen>` renders a screen in a box of a given size, and you lay the boxes out with your own CSS:
+
+```html
 <!-- screens/dashboard.vue: a half on the left, two quadrants on the right -->
 <template>
   <div class="dashboard">
@@ -91,11 +124,17 @@ A mashup, several screens on one display, is a screen that shows other screens. 
 </style>
 ```
 
-`view` is named after the views of the TRMNL framework and sizes the box from the area of the parent screen: `half-vertical` is half as wide, `half-horizontal` half as high, `quadrant` both. Pass `width` and `height`, in CSS pixels, for anything else, such as a layout with gaps.
+`view` is named after the views of the TRMNL framework. It sizes the box from the area of the parent screen:
 
-A screen reads the area it is rendered in with `useTrmnlView()`, to adapt to it:
+- `half-vertical` is half as wide
+- `half-horizontal` is half as high
+- `quadrant` is both
 
-```vue
+For anything else, such as a layout with gaps, pass `width` and `height` in CSS pixels.
+
+A screen can adapt to the area it is rendered in. You can read it with `useTrmnlView()`:
+
+```html
 <script setup lang="ts">
 // view: 'full' on its own, or 'half-vertical', 'half-horizontal', 'quadrant'
 const { view, width, height } = useTrmnlView()
@@ -108,25 +147,47 @@ const { view, width, height } = useTrmnlView()
 </template>
 ```
 
-Playlist items take props, so a layout decided at runtime is one generic screen of yours:
+## Provide screens for the TRMNL dashboard as third-party plugins
 
-```vue
-<!-- screens/mashup.vue, shown with { screen: 'mashup', props: { screens: ['pihole', 'weather'] } } -->
-<script setup lang="ts">
-defineProps<{ screens: string[] }>()
-</script>
+If your device gets its screens from the trmnl.com dashboard, your Nuxt server can provide some of them, through the Alias or Redirect TRMNL plugin. The module gives you a handler for each.
 
-<template>
-  <div style="display: flex; width: 100%; height: 100%">
-    <TrmnlScreen v-for="name in screens" :key="name" :name="name" view="half-vertical" />
-  </div>
-</template>
+Both handlers only answer requests carrying `?token=<dashboardToken>`. Set the token with `NUXT_TRMNL_DASHBOARD_TOKEN` (or `trmnl.dashboardToken`): they refuse every request while it is empty.
+
+The callback returns the screen to show, or `false` to refuse the request.
+
+### Alias TRMNL plugin
+
+The Alias TRMNL plugin shows the image found at a URL. Give it `https://<your server>/trmnl/weather?token=<dashboardToken>`:
+
+```ts
+// server/routes/trmnl/weather.ts
+export default defineTrmnlAliasHandler(() => ({ screen: 'weather', props: { city: 'Paris' } }))
 ```
 
-## Device endpoints
+### Redirect TRMNL plugin
 
-The module registers no endpoint for the TRMNL firmware. 
-You write the three it calls, with the handlers the module gives you: they read the device from the request, check its key, render the screen and sign the image URL.
+The Redirect TRMNL plugin polls a URL, which answers with the image to show and when to come back. Give it `https://<your server>/trmnl/redirect?token=<dashboardToken>`:
+
+```ts
+// server/routes/trmnl/redirect.ts
+export default defineTrmnlRedirectHandler(() => ({ screen: 'weather', refreshRate: 600 }))
+```
+
+The image URL it answers with is signed and expires after a day.
+
+### Image options
+
+The callback of both handlers can also return:
+
+- `width` and `height`: 800x480 by default
+- `depth`: 1 by default, the one every TRMNL firmware decodes
+- `devicePixelRatio`: 1 by default
+
+## Bring Your Own Server (BYOS) to your TRMNL
+
+With this module, you can also make your Nuxt server the only source of screens for your TRMNL. Point the device at your server's URL when you set up its Wi-Fi.
+
+The module registers no endpoint for the TRMNL firmware. You need to write 3 endpoints with the handlers the module gives you. They read the device from the request, give it its key or check it, render the screen and sign the image URL.
 
 ```ts
 // server/api/setup.get.ts: a device registers
@@ -151,23 +212,86 @@ export default defineTrmnlLogHandler((event, device, logs) => {
 })
 ```
 
-The setup and log callbacks are optional: without one, the setup handler accepts every device.
-The display callback picks the screen, there is no default one. A device cannot register without `server/api/setup.get.ts`.
+- A device cannot register without `server/api/setup.get.ts`.
+- The setup and log callbacks are optional. Without a setup callback, every device is accepted.
+- The display callback picks the screen: there is no default one. Return `false` to tell the device it is not registered.
+- `device` holds what the firmware sends: `id` (its MAC address), `width`, `height`, `model`, `firmwareVersion`, `batteryVoltage`, `rssi` and `headers`. It also has a `friendlyId`, the short id of the device, made by the module.
 
-### Several screens
+### Managing multiple screens
 
-`nextTrmnlPlaylistScreen()` picks an item of a list for a device. It keeps no state of its own: the item comes from the clock, each one staying for its `refreshRate`. Give it a `storage` (`useStorage()`, or any object with `getItem` and `setItem`) to go through the list one item per call and per device, across restarts and instances. `{ cloud: true }` is the next screen of the device's playlist on trmnl.com, read with `NUXT_TRMNL_CLOUD_API_KEY`.
+If you need a playlist of screens, like in the trmnl.com dashboard, you can use the provided `nextTrmnlPlaylistScreen()` utility:
 
 ```ts
 // server/api/display.get.ts
 export default defineTrmnlDisplayHandler((event, device) =>
   nextTrmnlPlaylistScreen(
     device,
-    ['weather', { screen: 'agenda', refreshRate: 300 }, { cloud: true }],
+    ['weather', { screen: 'agenda', props: { days: 2 }, refreshRate: 300 }, { cloud: true }],
     { storage: useStorage('trmnl') },
   ),
 )
 ```
+
+### Screens of trmnl.com on your own server
+
+In a playlist, `{ cloud: true }` is the next screen of the playlist your device has on trmnl.com.
+
+It is read with the API key your device has on trmnl.com. Set it with `NUXT_TRMNL_CLOUD_API_KEY` (or `trmnl.cloudApiKey`): the item is skipped while it is empty.
+
+- `{ cloud: '<api key>' }` reads the playlist of another device
+- `{ cloud: true, baseUrl: 'https://…' }` reads it from another TRMNL server
+
+You can also call `fetchTrmnlCloudScreen(apiKey, { advance, baseUrl })` in a display handler of your own, and return its result as `image`:
+
+```ts
+export default defineTrmnlDisplayHandler(async () => {
+  const cloud = await fetchTrmnlCloudScreen(useRuntimeConfig().trmnl.cloudApiKey, { advance: true })
+  return cloud ? { image: cloud, refreshRate: cloud.refreshRate } : 'weather'
+})
+```
+
+## How it works
+
+1. **Compile.** Screens are compiled in their own Vite environment, next to the client and server builds of your app. They end up in the server bundle only: a screen is never a page, and nothing of it is sent to a browser.
+2. **Render.** For each request, Vue's server renderer turns the screen into HTML. It runs inside a small Nuxt app, so composables and components work as they do in your app.
+3. **Draw.** [Takumi](https://takumi.kane.tw/docs/) draws that HTML and its CSS to pixels. There is no headless browser: a screen can only use the CSS Takumi supports, and no JavaScript runs in the page.
+4. **Dither.** The pixels are converted to grays and dithered (Floyd-Steinberg) down to what the panel shows: 2, 4 or 16 levels for a `depth` of 1, 2 or 4. The result is a PNG of that bit depth.
+5. **Serve.** The display and Redirect handlers answer with a signed, expiring URL on the module's image route (`/api/trmnl/image` by default). The URL says which screen to draw and with which props, so any instance of your server can answer it. It is signed, so nobody can use it to ask for another screen. The file name is a hash of the image: a device does not download or refresh an image it already shows.
+
+Two things to keep in mind:
+
+- **Keep props small.** They travel in the image URL, which the firmware limits to about 1000 characters. Pass ids, and let the screen fetch its data.
+- **Refuse a device in the display handler too.** Device keys are derived from the MAC address and `NUXT_APP_SECRET`, and nothing is stored. Refusing a device in the setup handler does not take back a key it already has.
+
+If you need the image in a route of your own, `renderTrmnlScreen()` does steps 2 to 4:
+
+```ts
+// server/routes/weather.png.ts
+export default defineEventHandler(async (event) => {
+  const image = await renderTrmnlScreen('weather', { event, width: 800, height: 480, depth: 2 })
+  if (!image) throw createError({ statusCode: 404 })
+  return new Response(image.data, { headers: { 'content-type': image.contentType } })
+})
+```
+
+## Options
+
+```ts
+// nuxt.config.ts
+export default defineNuxtConfig({
+  trmnl: {
+    dir: 'screens',
+  },
+})
+```
+
+| Option           | Default              | Environment variable         | Description                                                                       |
+| ---------------- | -------------------- | ---------------------------- | --------------------------------------------------------------------------------- |
+| `dir`            | `'screens'`          |                              | Directory scanned for screens, relative to the project root.                      |
+| `refreshRate`    | `900`                |                              | Seconds a device sleeps between two calls, unless a handler says otherwise.       |
+| `dashboardToken` |                      | `NUXT_TRMNL_DASHBOARD_TOKEN` | Secret the TRMNL dashboard sends to the Alias and Redirect handlers.              |
+| `cloudApiKey`    |                      | `NUXT_TRMNL_CLOUD_API_KEY`   | API key of the device on trmnl.com whose playlist `{ cloud: true }` shows.        |
+| `imagePath`      | `'/api/trmnl/image'` |                              | Path of the signed image route. `false` removes it: the display and Redirect handlers cannot answer with a screen. |
 
 ## Contribution
 
@@ -176,40 +300,42 @@ export default defineTrmnlDisplayHandler((event, device) =>
   
   ```bash
   # Install dependencies
-  npm install
+  pnpm install
   
   # Generate type stubs
-  npm run dev:prepare
+  pnpm dev:prepare
   
   # Develop with the playground
-  npm run dev
+  pnpm dev
   
   # Build the playground
-  npm run dev:build
+  pnpm dev:build
   
-  # Run oxlint
-  npm run lint
+  # Run oxlint and oxfmt
+  pnpm lint
+  pnpm fmt
   
-  # Run Vitest
-  npm run test
-  npm run test:watch
+  # Run Vitest and the type check
+  pnpm test
+  pnpm test:watch
+  pnpm test:types
   
   # Release new version
-  npm run release
+  pnpm release
   ```
 
 </details>
 
 
 <!-- Badges -->
-[npm-version-src]: https://img.shields.io/npm/v/my-module/latest.svg?style=flat&colorA=020420&colorB=00DC82
-[npm-version-href]: https://npmjs.com/package/my-module
+[npm-version-src]: https://img.shields.io/npm/v/nuxt-trmnl/latest.svg?style=flat&colorA=020420&colorB=00DC82
+[npm-version-href]: https://npmjs.com/package/nuxt-trmnl
 
-[npm-downloads-src]: https://img.shields.io/npm/dm/my-module.svg?style=flat&colorA=020420&colorB=00DC82
-[npm-downloads-href]: https://npm.chart.dev/my-module
+[npm-downloads-src]: https://img.shields.io/npm/dm/nuxt-trmnl.svg?style=flat&colorA=020420&colorB=00DC82
+[npm-downloads-href]: https://npm.chart.dev/nuxt-trmnl
 
-[license-src]: https://img.shields.io/npm/l/my-module.svg?style=flat&colorA=020420&colorB=00DC82
-[license-href]: https://npmjs.com/package/my-module
+[license-src]: https://img.shields.io/npm/l/nuxt-trmnl.svg?style=flat&colorA=020420&colorB=00DC82
+[license-href]: https://npmjs.com/package/nuxt-trmnl
 
 [nuxt-src]: https://img.shields.io/badge/Nuxt-020420?logo=nuxt
 [nuxt-href]: https://nuxt.com
