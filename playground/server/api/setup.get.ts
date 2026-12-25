@@ -1,3 +1,4 @@
 import { defineTrmnlSetupHandler } from '#trmnl/server'
 
-export default defineTrmnlSetupHandler()
+// The playground accepts every device. Do not do this on a server others can reach.
+export default defineTrmnlSetupHandler(() => true)

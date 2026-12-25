@@ -3,23 +3,30 @@ import type { RequestEvent } from 'nuxt/server'
 import { readTrmnlDevice, trmnlApiKey } from '../device'
 import type { TrmnlDevice } from '../device'
 
-/** Return `false` to refuse the device, or a string to accept it with that text on its setup screen. */
+/**
+ * Return `true` to accept the device, or a string to accept it with that text on its setup screen.
+ * Anything else refuses it.
+ */
 export type TrmnlSetupCallback = (
   event: RequestEvent,
   device: TrmnlDevice,
-) => boolean | string | void | Promise<boolean | string | void>
+) => boolean | string | Promise<boolean | string>
 
 /**
  * Registration call of the TRMNL firmware.
  * Export it from `server/api/setup.get.ts`: no device can register without that file.
+ *
+ * The callback decides which devices get a key, and no device gets one without it.
+ * The firmware only sends its MAC address, which is not a secret: whoever sends an accepted MAC gets that device's key.
  */
-export function defineTrmnlSetupHandler(callback?: TrmnlSetupCallback) {
+export function defineTrmnlSetupHandler(callback: TrmnlSetupCallback) {
   return defineHandler(async (event) => {
     const device = await readTrmnlDevice(event)
     if (!device) return { status: 404, message: 'Missing ID header' }
 
-    const result = await callback?.(event, device)
-    if (result === false) return { status: 404, message: 'Device not registered' }
+    const result = typeof callback === 'function' ? await callback(event, device) : false
+    if (result !== true && typeof result !== 'string')
+      return { status: 404, message: 'Device not registered' }
 
     return {
       status: 200,

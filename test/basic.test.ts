@@ -72,6 +72,14 @@ describe('ssr', async () => {
       ).toBe(404)
     })
 
+    it('refuses a device unless the setup callback accepts it', async () => {
+      const closed = await $fetch<{ status: number; api_key?: string }>('/setup-closed', {
+        headers: { ID },
+      })
+      expect(closed.status).toBe(404)
+      expect(closed.api_key).toBeUndefined()
+    })
+
     it('answers 202 on /api/display without the device key', async () => {
       expect(await $fetch('/api/display', { headers: { ID } })).toEqual({ status: 202 })
       expect(await $fetch('/api/display', { headers: { ID: ID, 'Access-Token': 'nope' } })).toEqual(

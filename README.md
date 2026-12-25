@@ -192,7 +192,7 @@ The module registers no endpoint for the TRMNL firmware. You need to write 3 end
 ```ts
 // server/api/setup.get.ts: a device registers
 export default defineTrmnlSetupHandler((event, device) => {
-  // return false to refuse the device, or a string to show on its setup screen
+  // return true to accept the device, or a string to accept it and show that text on its setup screen
   return device.id === 'AA:BB:CC:DD:EE:FF'
 })
 ```
@@ -213,9 +213,33 @@ export default defineTrmnlLogHandler((event, device, logs) => {
 ```
 
 - A device cannot register without `server/api/setup.get.ts`.
-- The setup and log callbacks are optional. Without a setup callback, every device is accepted.
+- The setup callback is required, and a device is refused unless it returns `true` or a string. The log callback is optional.
 - The display callback picks the screen: there is no default one. Return `false` to tell the device it is not registered.
 - `device` holds what the firmware sends: `id` (its MAC address), `width`, `height`, `model`, `firmwareVersion`, `batteryVoltage`, `rssi` and `headers`. It also has a `friendlyId`, the short id of the device, made by the module.
+
+### Who can register
+
+The setup endpoint is the only thing between the internet and your screens: a device that is accepted gets a key, and that key gets every screen your display handler returns for it.
+
+The firmware only sends its MAC address when it registers. A MAC address is not a secret: it is printed on the device and visible to anyone near your Wi-Fi. So a list of allowed MAC addresses keeps strangers' devices out, but whoever knows one of your addresses can ask for its key, as many times as they like.
+
+If your server can be reached from the internet, only accept devices while you are setting one up, and refuse again afterwards. The key a device already has keeps working:
+
+```ts
+// server/api/setup.get.ts
+const devices = ['AA:BB:CC:DD:EE:FF']
+
+export default defineTrmnlSetupHandler(
+  (event, device) => process.env.TRMNL_SETUP_OPEN === 'true' && devices.includes(device.id),
+)
+```
+
+Check the device in the display handler as well, since a key is never taken back:
+
+```ts
+// server/api/display.get.ts
+export default defineTrmnlDisplayHandler((event, device) => devices.includes(device.id) && 'weather')
+```
 
 ### Managing multiple screens
 
