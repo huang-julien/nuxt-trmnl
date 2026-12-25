@@ -57,6 +57,8 @@ export function same(a: string, b: string) {
 
 const normalizeId = (id: string) => id.trim().toUpperCase()
 
+const MAC = /^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}$/
+
 const number = (value: string | undefined) => {
   const parsed = Number(value)
   return value !== undefined && value !== '' && Number.isFinite(parsed) ? parsed : undefined
@@ -88,10 +90,13 @@ export async function createTrmnlDevice(
   }
 }
 
-/** The device a request comes from, from the headers the firmware sends. `null` without an `ID` header. */
+/**
+ * The device a request comes from, from the headers the firmware sends.
+ * `null` unless the `ID` header is a MAC address, like `AA:BB:CC:DD:EE:FF`.
+ */
 export async function readTrmnlDevice(event: RequestEvent): Promise<TrmnlDevice | null> {
   const id = getRequestHeader(event, 'id')
-  if (!id) return null
+  if (!id || !MAC.test(normalizeId(id))) return null
   return createTrmnlDevice(id, {
     width: side(getRequestHeader(event, 'width'), 800),
     height: side(getRequestHeader(event, 'height'), 480),

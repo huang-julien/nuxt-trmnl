@@ -104,7 +104,8 @@ export async function nextTrmnlPlaylistScreen(
 
   const config = trmnlConfig()
   const { storage } = options
-  const key = `playlist:${device.id.replace(/:/g, '')}`
+
+  const key = `playlist:${device.id.replace(/[^0-9A-Za-z]/g, '')}`
   const last = storage ? Number((await storage.getItem(key)) ?? Number.NaN) : Number.NaN
   let index = Number.isInteger(last) ? (last + 1) % items.length : clockIndex(items, config)
 

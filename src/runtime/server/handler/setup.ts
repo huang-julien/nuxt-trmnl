@@ -22,7 +22,7 @@ export type TrmnlSetupCallback = (
 export function defineTrmnlSetupHandler(callback: TrmnlSetupCallback) {
   return defineHandler(async (event) => {
     const device = await readTrmnlDevice(event)
-    if (!device) return { status: 404, message: 'Missing ID header' }
+    if (!device) return { status: 404, message: 'Missing or invalid ID header' }
 
     const result = typeof callback === 'function' ? await callback(event, device) : false
     if (result !== true && typeof result !== 'string')

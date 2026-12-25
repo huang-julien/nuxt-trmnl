@@ -80,6 +80,27 @@ describe('ssr', async () => {
       ).toBe(404)
     })
 
+    it('gives no key to an id that is not a MAC address', async () => {
+      for (const id of [
+        `${ID}?x`,
+        `${ID}/a`,
+        'AA:BB:CC:DD:EE',
+        'AABBCCDDEEFF',
+        'GG:BB:CC:DD:EE:FF',
+        'x',
+      ]) {
+        const answer = await $fetch<{ status: number; api_key?: string }>('/api/setup', {
+          headers: { ID: id },
+        })
+        expect([id, answer.status, answer.api_key]).toEqual([id, 404, undefined])
+      }
+      // the firmware's own spelling is not the only one
+      expect(
+        (await $fetch<{ api_key: string }>('/api/setup', { headers: { ID: ID.toLowerCase() } }))
+          .api_key,
+      ).toBe((await setup()).api_key)
+    })
+
     it('refuses a device unless the setup callback accepts it', async () => {
       const closed = await $fetch<{ status: number; api_key?: string }>('/setup-closed', {
         headers: { ID },
