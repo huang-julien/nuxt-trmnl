@@ -23,12 +23,22 @@ describe('ssr', async () => {
     expect(png.getUint8(25)).toBe(0) // grayscale
   })
 
-  it('refuses to render a size that is not whole pixels from 1 to 4096', async () => {
-    for (const width of ['30000', '4097', '0.5', '-5']) {
+  it('refuses to render a size that is not whole pixels from 1 to 2048', async () => {
+    for (const width of ['30000', '2049', '0.5', '-5']) {
       const response = await fetch(`/screen?width=${width}`)
       expect([width, response.status, response.statusText]).toEqual([width, 400, 'RangeError'])
     }
-    expect((await fetch('/screen?width=4096')).status).toBe(200)
+    expect((await fetch('/screen?width=2048')).status).toBe(200)
+  })
+
+  it('draws every image when many are asked for at once', async () => {
+    const responses = await Promise.all(Array.from({ length: 8 }, () => fetch('/screen')))
+    expect(responses.map((response) => response.status)).toEqual(
+      Array.from({ length: 8 }, () => 200),
+    )
+    // a refused size does not keep a place
+    await Promise.all(Array.from({ length: 4 }, () => fetch('/screen?width=0.5')))
+    expect((await fetch('/screen')).status).toBe(200)
   })
 
   it('gives screens the server auto-imports, after the app ones', async () => {

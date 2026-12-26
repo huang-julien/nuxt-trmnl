@@ -19,6 +19,23 @@ export interface RenderedTrmnlScreen {
   contentType: 'image/png'
 }
 
+const MAX_RENDERS = 2
+let rendering = 0
+const waiting: (() => void)[] = []
+
+async function inTurn<T>(draw: () => Promise<T>): Promise<T> {
+  if (rendering < MAX_RENDERS) rendering++
+  // whoever finishes hands its place over, so the count does not change
+  else await new Promise<void>((resolve) => waiting.push(resolve))
+  try {
+    return await draw()
+  } finally {
+    const next = waiting.shift()
+    if (next) next()
+    else rendering--
+  }
+}
+
 /** HTML and CSS -> Takumi -> dithered e-ink PNG. */
 export async function rasterizeTrmnlHtml(
   html: string,
@@ -35,6 +52,8 @@ export async function rasterizeTrmnlHtml(
     throw new RangeError(
       `[nuxt-trmnl] Cannot render with a devicePixelRatio of ${devicePixelRatio}: it is a number above 0.`,
     )
-  const raw = await render(html, { width, height, devicePixelRatio, css, format: 'raw' })
-  return { html, data: toEinkPng(raw, width, height, depth), contentType: 'image/png' }
+  return inTurn(async () => {
+    const raw = await render(html, { width, height, devicePixelRatio, css, format: 'raw' })
+    return { html, data: toEinkPng(raw, width, height, depth), contentType: 'image/png' }
+  })
 }
