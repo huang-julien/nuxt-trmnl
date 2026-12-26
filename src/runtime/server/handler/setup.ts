@@ -4,8 +4,8 @@ import { readTrmnlDevice, trmnlApiKey } from '../device'
 import type { TrmnlDevice } from '../device'
 
 /**
- * Return `true` to accept the device, or a string to accept it with that text on its setup screen.
- * Anything else refuses it.
+ * Return `true` to accept the device, or a text to accept it with that text on its setup screen.
+ * Anything else refuses it, an empty string too.
  */
 export type TrmnlSetupCallback = (
   event: RequestEvent,
@@ -25,15 +25,15 @@ export function defineTrmnlSetupHandler(callback: TrmnlSetupCallback) {
     if (!device) return { status: 404, message: 'Missing or invalid ID header' }
 
     const result = typeof callback === 'function' ? await callback(event, device) : false
-    if (result !== true && typeof result !== 'string')
-      return { status: 404, message: 'Device not registered' }
+    const message = typeof result === 'string' ? result : ''
+    if (result !== true && !message) return { status: 404, message: 'Device not registered' }
 
     return {
       status: 200,
       api_key: await trmnlApiKey(device.id),
       friendly_id: device.friendlyId,
       image_url: '',
-      message: typeof result === 'string' ? result : 'Device registered',
+      message: message || 'Device registered',
     }
   })
 }

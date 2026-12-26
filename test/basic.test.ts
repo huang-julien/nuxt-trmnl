@@ -102,11 +102,15 @@ describe('ssr', async () => {
     })
 
     it('refuses a device unless the setup callback accepts it', async () => {
-      const closed = await $fetch<{ status: number; api_key?: string }>('/setup-closed', {
-        headers: { ID },
-      })
-      expect(closed.status).toBe(404)
-      expect(closed.api_key).toBeUndefined()
+      const answer = (query: string) =>
+        $fetch<{ status: number; api_key?: string; message: string }>(`/setup-closed${query}`, {
+          headers: { ID },
+        })
+      for (const query of ['', '?answer=number', '?answer=empty']) {
+        const closed = await answer(query)
+        expect([query, closed.status, closed.api_key]).toEqual([query, 404, undefined])
+      }
+      expect(await answer('?answer=text')).toMatchObject({ status: 200, message: 'Welcome' })
     })
 
     it('renders 800x480 when the device sends a size it cannot have', async () => {
