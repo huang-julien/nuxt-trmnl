@@ -226,9 +226,12 @@ The firmware only sends its MAC address when it registers. A MAC address is not 
 If your server can be reached from the internet, only accept devices while you are setting one up, and refuse again afterwards. The key a device already has keeps working:
 
 ```ts
-// server/api/setup.get.ts
-const devices = ['AA:BB:CC:DD:EE:FF']
+// server/utils/devices.ts: your devices, for both handlers. `device.id` is in upper case.
+export const devices = ['AA:BB:CC:DD:EE:FF']
+```
 
+```ts
+// server/api/setup.get.ts
 export default defineTrmnlSetupHandler(
   (event, device) => process.env.TRMNL_SETUP_OPEN === 'true' && devices.includes(device.id),
 )
