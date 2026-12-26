@@ -49,7 +49,9 @@ export async function sign(purpose: string, value: string) {
   return [...signature.subarray(0, 16)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
+/** Whether a secret that was sent is the one expected, in a time that does not depend on where they differ. */
 export function same(a: string, b: string) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !a || !b) return false
   let diff = a.length ^ b.length
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i % (b.length || 1))
   return diff === 0

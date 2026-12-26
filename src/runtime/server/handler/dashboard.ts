@@ -46,7 +46,8 @@ async function resolve(
     throw createError({ status: 404 })
   }
   const { token } = await getValidatedQuery(event, trmnlDashboardQuerySchema, { onError: notFound })
-  if (!same(token, dashboardToken)) throw createError({ status: 404 })
+
+  if (!same(token, String(dashboardToken))) throw createError({ status: 404 })
 
   const result = await callback(event)
   if (!result) throw createError({ status: 404 })
