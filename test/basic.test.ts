@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
-import { setup, $fetch, fetch } from '@nuxt/test-utils/e2e'
+import { setup, $fetch, fetch, url } from '@nuxt/test-utils/e2e'
 
 describe('ssr', async () => {
   await setup({
@@ -39,6 +39,22 @@ describe('ssr', async () => {
     // a refused size does not keep a place
     await Promise.all(Array.from({ length: 4 }, () => fetch('/screen?width=0.5')))
     expect((await fetch('/screen')).status).toBe(200)
+  })
+
+  it('does not make other images wait for a slow download', { timeout: 20_000 }, async () => {
+    const hang = encodeURIComponent(new URL('/hang', url('/')).href)
+    // more of them than there are turns to draw
+    const slow = Array.from({ length: 3 }, (_, index) => fetch(`/screen?src=${hang}?${index}`))
+    await new Promise((resolve) => setTimeout(resolve, 500))
+
+    const start = Date.now()
+    expect((await fetch('/screen')).status).toBe(200)
+    expect(Date.now() - start).toBeLessThan(2000)
+
+    // the slow ones are drawn too, without the image that did not come
+    const responses = await Promise.all(slow)
+    expect(responses.map((response) => response.status)).toEqual([200, 200, 200])
+    expect(Date.now() - start).toBeLessThan(8000)
   })
 
   it('gives screens the server auto-imports, after the app ones', async () => {

@@ -1,4 +1,4 @@
-import { render } from 'takumi-js'
+import { measure, render } from 'takumi-js'
 import { toEinkPng } from './eink'
 import { isTrmnlSide, MAX_TRMNL_SIDE } from './size'
 
@@ -17,6 +17,15 @@ export interface RenderedTrmnlScreen {
   html: string
   data: Uint8Array<ArrayBuffer>
   contentType: 'image/png'
+}
+
+const DOWNLOAD_TIMEOUT = 5000
+
+// What one image downloaded, by URL. A failure stays in it, so that it is not tried a second time.
+class Downloads extends Map<string, Promise<ArrayBuffer>> {
+  override delete() {
+    return false
+  }
 }
 
 const MAX_RENDERS = 2
@@ -43,7 +52,6 @@ export async function rasterizeTrmnlHtml(
   options: RasterizeOptions = {},
 ): Promise<RenderedTrmnlScreen> {
   const { width = 800, height = 480, depth = 2, devicePixelRatio = 1 } = options
-  // The pixels are allocated before anything is drawn: a size from a request must not decide how much memory that is.
   if (!isTrmnlSide(width) || !isTrmnlSide(height))
     throw new RangeError(
       `[nuxt-trmnl] Cannot render a ${width}x${height} image: width and height are whole numbers from 1 to ${MAX_TRMNL_SIDE}.`,
@@ -52,8 +60,16 @@ export async function rasterizeTrmnlHtml(
     throw new RangeError(
       `[nuxt-trmnl] Cannot render with a devicePixelRatio of ${devicePixelRatio}: it is a number above 0.`,
     )
+  const takumi = {
+    width,
+    height,
+    devicePixelRatio,
+    css,
+    images: { fetchCache: new Downloads(), timeout: DOWNLOAD_TIMEOUT, throwOnError: false },
+  }
+  await measure(html, takumi)
   return inTurn(async () => {
-    const raw = await render(html, { width, height, devicePixelRatio, css, format: 'raw' })
+    const raw = await render(html, { ...takumi, format: 'raw' })
     return { html, data: toEinkPng(raw, width, height, depth), contentType: 'image/png' }
   })
 }
