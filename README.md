@@ -24,6 +24,10 @@ Bring Your Own Server (BYOS) for your TRMNL e-ink screen with a Nuxt server, and
 
 ## Quick Setup
 
+This walkthrough takes you from an empty Nuxt app to a screen on your TRMNL.
+
+### 1. Install the module
+
 ```bash
 npx nuxt module add nuxt-trmnl
 ```
@@ -36,6 +40,65 @@ export default defineNuxtConfig({
   experimental: { viteEnvironmentApi: true },
 })
 ```
+
+### 2. Write your first screen
+
+A screen is a Vue component in `screens/`. Its file name defines its name.
+
+```html
+<!-- screens/hello.vue -->
+<template>
+  <div class="hello">Hello TRMNL</div>
+</template>
+
+<style scoped>
+.hello {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  font-size: 80px;
+}
+</style>
+```
+
+### 3. Preview it
+
+Start your app in dev mode and open `/__trmnl__/hello.png`. This is the image a device would get.
+
+```bash
+npx nuxt dev --host
+```
+
+`--host` makes your server reachable from your network. Your TRMNL needs it in the next step.
+
+### 4. Let your TRMNL register
+
+Your TRMNL calls `/api/setup` to register. You can accept it by its MAC address, which is printed on the device:
+
+```ts
+// server/api/setup.get.ts
+export default defineTrmnlSetupHandler((event, device) => device.id === 'AA:BB:CC:DD:EE:FF')
+```
+
+### 5. Send it your screen
+
+Once registered, your TRMNL calls `/api/display` to get its next image:
+
+```ts
+// server/api/display.get.ts
+export default defineTrmnlDisplayHandler(() => 'hello')
+```
+
+Now point your TRMNL at your server's URL when you set up its Wi-Fi. It registers, and shows your screen.
+
+### What's next
+
+- [Create your own screens](#create-your-own-screens): props, server data, several screens on one display
+- [Provide screens for the TRMNL dashboard as third-party plugins](#provide-screens-for-the-trmnl-dashboard-as-third-party-plugins): keep trmnl.com and add your screens to it
+- [Bring Your Own Server (BYOS) to your TRMNL](#bring-your-own-server-byos-to-your-trmnl): who can register, playlists, screens of trmnl.com
+- [How it works](#how-it-works)
 
 ## Create your own screens
 
@@ -185,9 +248,23 @@ The callback of both handlers can also return:
 
 ## Bring Your Own Server (BYOS) to your TRMNL
 
-With this module, you can also make your Nuxt server the only source of screens for your TRMNL. Point the device at your server's URL when you set up its Wi-Fi.
+With this module, you can also make your Nuxt server the only source of screens for your TRMNL.
 
-The module registers no endpoint for the TRMNL firmware. You need to write 3 endpoints with the handlers the module gives you. They read the device from the request, give it its key or check it, render the screen and sign the image URL.
+The default TRMNL firmware needs 3 endpoints on the server it talks to:
+
+- `GET /api/setup`: called once, when the device registers, to get its key
+- `GET /api/display`: called each time the device wakes up, to get its next image and when to come back
+- `POST /api/log`: called only when the device has errors to report
+
+These paths are fixed, but they do not have to be at the root of your server. The firmware adds them to the server URL you give it: with `https://example.com/trmnl`, it calls `https://example.com/trmnl/api/setup`.
+
+This is why the module registers no endpoint for the TRMNL firmware. You write the 3 endpoints where you need them, with the handlers the module gives you. They read the device from the request, give it its key or check it, render the screen and sign the image URL.
+
+The steps below put them at the root of your server. For `https://example.com/trmnl`, the files would be in `server/routes/trmnl/api/` instead of `server/api/`.
+
+### 1. Register your device
+
+A device first calls `/api/setup` to register and get its key. A device cannot register without `server/api/setup.get.ts`.
 
 ```ts
 // server/api/setup.get.ts: a device registers
@@ -197,27 +274,9 @@ export default defineTrmnlSetupHandler((event, device) => {
 })
 ```
 
-```ts
-// server/api/display.get.ts: a registered device asks for its next image
-export default defineTrmnlDisplayHandler((event, device) => {
-  // a screen name, or { screen, props, refreshRate, depth, devicePixelRatio }
-  return { screen: 'weather', props: { city: 'Paris' }, refreshRate: 600 }
-})
-```
+The setup callback is required, and a device is refused unless it returns `true` or a string.
 
-```ts
-// server/api/log.post.ts: a registered device sends its logs
-export default defineTrmnlLogHandler((event, device, logs) => {
-  console.log(device.id, logs)
-})
-```
-
-- A device cannot register without `server/api/setup.get.ts`.
-- The setup callback is required, and a device is refused unless it returns `true` or a string. The log callback is optional.
-- The display callback picks the screen: there is no default one. Return `false` to tell the device it is not registered.
-- `device` holds what the firmware sends: `id` (its MAC address), `width`, `height`, `model`, `firmwareVersion`, `batteryVoltage`, `rssi` and `headers`. It also has a `friendlyId`, the short id of the device, made by the module.
-
-### Who can register
+#### Who can register
 
 The setup endpoint is the only thing between the internet and your screens: a device that is accepted gets a key, and that key gets every screen your display handler returns for it.
 
@@ -237,12 +296,48 @@ export default defineTrmnlSetupHandler(
 )
 ```
 
+### 2. Choose the screen to show
+
+A registered device then calls `/api/display` each time it needs its next image.
+
+```ts
+// server/api/display.get.ts: a registered device asks for its next image
+export default defineTrmnlDisplayHandler((event, device) => {
+  // a screen name, or { screen, props, refreshRate, depth, devicePixelRatio }
+  return { screen: 'weather', props: { city: 'Paris' }, refreshRate: 600 }
+})
+```
+
+The display callback picks the screen: there is no default one. Return `false` to tell the device it is not registered.
+
 Check the device in the display handler as well, since a key is never taken back:
 
 ```ts
 // server/api/display.get.ts
 export default defineTrmnlDisplayHandler((event, device) => devices.includes(device.id) && 'weather')
 ```
+
+### 3. Read the logs of your device
+
+A registered device sends its logs to `/api/log`. This endpoint and its callback are optional.
+
+```ts
+// server/api/log.post.ts: a registered device sends its logs
+export default defineTrmnlLogHandler((event, device, logs) => {
+  console.log(device.id, logs)
+})
+```
+
+### 4. Point your device at your server
+
+Point the device at your server's URL when you set up its Wi-Fi. It registers, then asks for its first screen.
+
+- Do not end the URL with a slash: the firmware does not remove it, and would call `//api/setup`.
+- When you change the server URL of a device, it forgets its key and registers again.
+
+### The `device` object
+
+`device` holds what the firmware sends: `id` (its MAC address), `width`, `height`, `model`, `firmwareVersion`, `batteryVoltage`, `rssi` and `headers`. It also has a `friendlyId`, the short id of the device, made by the module.
 
 ### Managing multiple screens
 
