@@ -2,7 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
 import { setup, fetch } from '@nuxt/test-utils/e2e'
-import { centrePixel, CSS_SCREENS } from './utils'
+import { centrePixel, CSS_SCREENS, THROWING_SCREENS } from './utils'
 
 const rootDir = fileURLToPath(new URL('./fixtures/basic', import.meta.url))
 const centre = async (screen: string) => centrePixel(await fetch(`/__trmnl__/${screen}.png`))
@@ -18,6 +18,17 @@ describe('dev', async () => {
     for (const screen of ['css-imported', 'css-shared-a']) await centre(screen)
     expect(await centre('css-none')).toBe('white')
   })
+
+  it.each(THROWING_SCREENS)(
+    'answers 500 with the error when a screen throws %s',
+    async (_where, screen, message) => {
+      for (const extension of ['png', 'html']) {
+        const response = await fetch(`/__trmnl__/${screen}.${extension}`)
+        expect([extension, response.status]).toEqual([extension, 500])
+        expect(await response.text()).toContain(message)
+      }
+    },
+  )
 
   it.each([
     ['an imported stylesheet', 'assets/edited.css', '#000', '#fff'],

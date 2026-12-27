@@ -3,7 +3,7 @@ import type { RequestEvent } from 'nuxt/server'
 import { readTrmnlDeviceWithKey, trmnlConfig } from '../device'
 import type { TrmnlDevice } from '../device'
 import { signTrmnlScreenImage } from '../render/image'
-import { renderTrmnlScreen } from '../render/screen'
+import { renderTrmnlScreenOrError } from '../render/screen'
 
 export interface TrmnlDisplayScreen {
   /** Screen to render. Needed unless `image` is set. */
@@ -65,8 +65,24 @@ export function defineTrmnlDisplayHandler(callback: TrmnlDisplayCallback) {
     })
     if (options.image) return answer(options.image.url, options.image.filename)
 
-    const screen = { ...options, screen: options.screen || '', ...size(device) }
-    const image = await renderTrmnlScreen(screen.screen, { ...screen, event })
+    const asked = { ...options, screen: options.screen || '', ...size(device) }
+    const rendered = await renderTrmnlScreenOrError(asked.screen, { ...asked, event }).catch(
+      (error: unknown) => {
+        console.error(
+          `[nuxt-trmnl] ${device.id} keeps the image it has, screen "${asked.screen}" failed: ${error instanceof Error ? error.message : error}`,
+        )
+        return null
+      },
+    )
+
+    if (!rendered) return { status: 0, refresh_rate: refreshRate }
+    if (rendered.screen !== asked.screen)
+      console.error(
+        `[nuxt-trmnl] ${device.id} is sent the error screen, screen "${asked.screen}" failed.`,
+      )
+
+    const screen = { ...asked, screen: rendered.screen, props: rendered.props }
+    const { image } = rendered
     if (!image) {
       console.error(
         `[nuxt-trmnl] No screen "${screen.screen}" to show on ${device.id}. Return the name of a screen of the screens directory from the \`defineTrmnlDisplayHandler()\` callback.`,

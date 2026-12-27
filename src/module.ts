@@ -28,6 +28,7 @@ export type {
   TrmnlPlaylistScreen,
   TrmnlPlaylistStorage,
 } from './runtime/server/playlist'
+export type { TrmnlScreenError } from './runtime/shared/error'
 export type { TrmnlScreenView, TrmnlView } from './runtime/shared/view'
 
 export interface ModuleOptions {
@@ -59,6 +60,14 @@ export interface ModuleOptions {
    * @default '/api/trmnl/image'
    */
   imagePath: string | false
+  /**
+   * Whether a device is sent an error screen in place of a screen that throws while it renders.
+   * The screen is `error.vue` of the `dir` directory, or the module's own.
+   *
+   * @default true
+   * @remarks `false` leaves the device on the image it has, and the Alias, Redirect and image routes answer 500.
+   */
+  errorScreen: boolean
 }
 
 const SERVER_MODULES = ['nuxt/server', 'nitropack/runtime', 'nitro/runtime', 'h3']
@@ -74,6 +83,7 @@ export default defineNuxtModule<ModuleOptions>({
     dir: 'screens',
     imagePath: '/api/trmnl/image',
     refreshRate: 900,
+    errorScreen: true,
   },
   async setup(options, nuxt) {
     if (isNuxtMajorVersion(4, nuxt) && !nuxt.options.experimental.viteEnvironmentApi) {
@@ -248,6 +258,7 @@ export default defineNuxtModule<ModuleOptions>({
         (nuxt.options.runtimeConfig.trmnl as { cloudApiKey?: string } | undefined)?.cloudApiKey ||
         '',
       imagePath,
+      errorScreen: options.errorScreen,
     }
     if (imagePath) {
       addServerHandler({

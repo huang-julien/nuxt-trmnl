@@ -314,6 +314,8 @@ export default defineTrmnlDisplayHandler((event, device) => {
 
 The display callback picks the screen: there is no default one. Return `false` to tell the device it is not registered.
 
+When the screen throws while it renders, the error is logged and the device shows an [error screen](#when-a-screen-throws) until the screen renders again.
+
 Check the device in the display handler as well, since a key is never taken back:
 
 ```ts
@@ -401,6 +403,25 @@ export default defineEventHandler(async (event) => {
 })
 ```
 
+### When a screen throws
+
+When a screen render throws, you can provide your own error screen by adding a `error.vue` to your screens directory to draw your own error screen. It gets the name of the screen that failed and its error as props:
+
+```vue
+<!-- screens/error.vue -->
+<script setup lang="ts">
+defineProps<{ screen?: string; error?: { message: string; statusCode?: number } }>()
+</script>
+
+<template>
+  <div>{{ screen }} is broken: {{ error?.message }}</div>
+</template>
+```
+
+With `errorScreen: false`, or when the error screen throws too, the device keeps the image it shows and asks again after the refresh rate and the Alias, Redirect and image routes answer a 500 with the error message.
+
+`renderTrmnlScreen()` and the dev preview never draw the error screen: they reject, or answer a 500, with the error message. In dev, `/__trmnl__/error.png` previews the error screen itself.
+
 ## Options
 
 ```ts
@@ -419,6 +440,7 @@ export default defineNuxtConfig({
 | `dashboardToken` |                      | `NUXT_TRMNL_DASHBOARD_TOKEN` | Secret the TRMNL dashboard sends to the Alias and Redirect handlers.              |
 | `cloudApiKey`    |                      | `NUXT_TRMNL_CLOUD_API_KEY`   | API key of the device on trmnl.com whose playlist `{ cloud: true }` shows.        |
 | `imagePath`      | `'/api/trmnl/image'` |                              | Path of the signed image route. `false` removes it: the display and Redirect handlers cannot answer with a screen. |
+| `errorScreen`    | `true`               |                              | Send a device an error screen in place of a screen that throws. `false` leaves the device on the image it has. |
 
 ## Contribution
 

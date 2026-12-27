@@ -10,6 +10,14 @@ export const CSS_SCREENS = [
   ['a stylesheet two screens import, from the other one', 'css-shared-b'],
 ] as const
 
+/** Screens of the fixture that throw while they render, where they throw, and a part of the error. */
+export const THROWING_SCREENS = [
+  ['in setup', 'throws-setup', 'THROWS_SETUP_MARKER'],
+  ['after an await in setup', 'throws-async', 'THROWS_ASYNC_MARKER'],
+  ['in its template', 'throws-template', 'title'],
+  ['in a screen inside it', 'throws-nested', 'THROWS_SETUP_MARKER'],
+] as const
+
 /** Colour of the pixel in the middle of a PNG: `'black'`, `'white'`, or the byte it is in. */
 export async function centrePixel(response: Response) {
   if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
@@ -18,4 +26,11 @@ export async function centrePixel(response: Response) {
   const row = Math.ceil((width * depth) / 8)
   const byte = data[Math.floor(height / 2) * row + Math.floor(row / 2)]
   return byte === 0 ? 'black' : byte === 255 ? 'white' : byte
+}
+
+/** Whether a PNG has a pixel that is not white. */
+export async function hasInk(response: Response) {
+  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
+  const { data } = decode(new Uint8Array(await response.arrayBuffer()))
+  return data.some((byte) => byte !== 255)
 }

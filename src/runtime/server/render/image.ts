@@ -1,6 +1,6 @@
 import type { RequestEvent } from 'nuxt/server'
 import { same, sign, trmnlImageName, trmnlImageUrl } from '../device'
-import { renderTrmnlScreen } from './screen'
+import { renderTrmnlScreenOrError } from './screen'
 import type { RenderedTrmnlScreen } from './screen'
 import type { TrmnlScreenImageQuery } from '../schema/image'
 
@@ -70,15 +70,16 @@ export async function renderTrmnlSignedScreen(
   const query = new URLSearchParams(values)
   if (!same(values.sig, await sign('screen', payload(filename, query)))) return null
 
-  return (
-    rendered.get(values.sig) ||
-    renderTrmnlScreen(values.s, {
-      width: Number(values.w),
-      height: Number(values.h),
-      depth: Number(values.d) as 1 | 2 | 4,
-      devicePixelRatio: Number(values.r),
-      props: values.p ? JSON.parse(values.p) : undefined,
-      event,
-    })
-  )
+  const cached = rendered.get(values.sig)
+  if (cached) return cached
+
+  const { image } = await renderTrmnlScreenOrError(values.s, {
+    width: Number(values.w),
+    height: Number(values.h),
+    depth: Number(values.d) as 1 | 2 | 4,
+    devicePixelRatio: Number(values.r),
+    props: values.p ? JSON.parse(values.p) : undefined,
+    event,
+  })
+  return image
 }

@@ -10,6 +10,7 @@ import plugins from '#build/plugins'
 // @ts-expect-error virtual file
 import { screens } from 'virtual:nuxt-trmnl/screens'
 import { getTrmnlCss } from '../shared/css'
+import { TRMNL_ERROR_SCREEN } from '../shared/error'
 import { TRMNL_VIEW_KEY } from '../shared/view'
 import type { TrmnlScreenView } from '../shared/view'
 import type { NuxtSSRContext } from '#app/nuxt'
@@ -27,7 +28,9 @@ export async function renderTrmnlScreenHtml(
   props: Record<string, unknown> | undefined,
   request: ScreenRequest,
 ) {
-  const load = (screens as Record<string, () => Promise<{ default: Component }>>)[name]
+  const load =
+    (screens as Record<string, () => Promise<{ default: Component }>>)[name] ||
+    (name === TRMNL_ERROR_SCREEN ? () => import('./error') : undefined)
   if (!load) return null
 
   const ssrContext: NuxtSSRContext = {
@@ -50,6 +53,17 @@ export async function renderTrmnlScreenHtml(
   await applyPlugins(nuxt, plugins)
   await nuxt.hooks.callHook('app:created', vueApp)
 
+  // Vue logs an error of a component and renders on: the screen would be drawn blank.
+  const failure: { error?: unknown } = {}
+  const handler = vueApp.config.errorHandler
+  vueApp.config.errorHandler = (error, instance, info) => {
+    if (!('error' in failure)) failure.error = error
+    handler?.(error, instance, info)
+  }
+
   const html = await renderToString(vueApp, ssrContext)
+  if ('error' in failure) throw failure.error
+  // `showError()` and fatal errors of Nuxt composables
+  if (nuxt.payload.error) throw nuxt.payload.error
   return { html, css: getTrmnlCss(ssrContext.modules!) }
 }

@@ -10,6 +10,7 @@ const storage = {
 export default defineTrmnlDisplayHandler((event, device) => {
   if (device.model === 'x') return { screen: 'hello', refreshRate: 60 }
   if (device.model === 'refused') return false
+  if (device.model?.startsWith('throws')) return device.model
   if (device.model === 'cloud')
     return { image: { url: 'https://example.com/cloud.png', filename: 'cloud' } }
   if (device.model === 'playlist' || device.model === 'clock')

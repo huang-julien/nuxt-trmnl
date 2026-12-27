@@ -2,7 +2,7 @@ import { createError, defineHandler, getValidatedQuery } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
 import { same, trmnlConfig } from '../device'
 import { signTrmnlScreenImage } from '../render/image'
-import { renderTrmnlScreen } from '../render/screen'
+import { renderTrmnlScreenOrError } from '../render/screen'
 import { TrmnlImageResponse } from '../render/TrmnlImageResponse'
 import { notFound } from '../schema/common'
 import { trmnlDashboardQuerySchema } from '../schema/dashboard'
@@ -62,14 +62,14 @@ async function resolve(
 }
 
 const render = (options: ResolvedScreen, event: RequestEvent) =>
-  renderTrmnlScreen(options.screen, { ...options, event })
+  renderTrmnlScreenOrError(options.screen, { ...options, event })
 
 /**
  * The image of a screen, for the URL of TRMNL's Alias plugin: `https://<host>/<route>?token=<trmnl.dashboardToken>`.
  */
 export function defineTrmnlAliasHandler(callback: TrmnlDashboardCallback) {
   return defineHandler(async (event) => {
-    const image = await render(await resolve(event, callback), event)
+    const { image } = await render(await resolve(event, callback), event)
     if (!image) throw createError({ status: 404 })
     return new TrmnlImageResponse(image)
   })
@@ -84,10 +84,15 @@ const URL_LIFETIME = 24 * 60 * 60
 export function defineTrmnlRedirectHandler(callback: TrmnlDashboardCallback) {
   return defineHandler(async (event) => {
     const options = await resolve(event, callback)
-    const image = await render(options, event)
+    const { image, screen, props } = await render(options, event)
     if (!image) throw createError({ status: 404 })
 
-    const { filename, url } = await signTrmnlScreenImage(event, image, options, URL_LIFETIME)
+    const { filename, url } = await signTrmnlScreenImage(
+      event,
+      image,
+      { ...options, screen, props },
+      URL_LIFETIME,
+    )
     if (!url)
       throw createError({
         status: 500,

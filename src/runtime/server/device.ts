@@ -30,6 +30,7 @@ interface TrmnlRuntimeConfig {
   dashboardToken?: string
   imagePath: string
   cloudApiKey?: string
+  errorScreen: boolean
 }
 
 export const trmnlConfig = () =>

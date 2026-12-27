@@ -2,7 +2,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
 import { setup, $fetch, fetch, url, useTestContext } from '@nuxt/test-utils/e2e'
-import { centrePixel, CSS_SCREENS } from './utils'
+import { centrePixel, CSS_SCREENS, hasInk, THROWING_SCREENS } from './utils'
 
 describe('ssr', async () => {
   await setup({
@@ -85,6 +85,25 @@ describe('ssr', async () => {
       for (const color of ['black', 'white', 'black'])
         colors.push(await centre(`css-same-${color}`))
       expect(colors).toEqual(['black', 'white', 'black'])
+    })
+  })
+
+  describe('a screen that throws', () => {
+    it.each(THROWING_SCREENS)(
+      'draws no image when it throws %s',
+      async (_where, screen, message) => {
+        const response = await fetch(`/png?screen=${screen}`)
+        expect(response.status).toBe(500)
+        expect(response.headers.get('content-type')).not.toBe('image/png')
+        const body = await response.text()
+        expect(body).toContain(screen)
+        expect(body).toContain(message)
+      },
+    )
+
+    it('still draws the other screens', async () => {
+      await fetch('/png?screen=throws-setup')
+      expect((await fetch('/png?screen=hello')).status).toBe(200)
     })
   })
 
@@ -203,6 +222,76 @@ describe('ssr', async () => {
       expect(
         await $fetch('/api/display', { headers: { ID: ID, 'Access-Token': api_key } }),
       ).toEqual({ status: 0, refresh_rate: 900 })
+    })
+
+    describe('error screen', () => {
+      const display = async (screen: string) => {
+        const { api_key } = await setup()
+        const answer = await $fetch<{
+          status: number
+          image_url: string
+          filename: string
+          refresh_rate: number
+        }>('/api/display', { headers: { ID: ID, 'Access-Token': api_key, Model: screen } })
+        const url = new URL(answer.image_url)
+        return { ...answer, url, path: url.pathname + url.search }
+      }
+
+      it.each(THROWING_SCREENS)(
+        'shows the error screen when the screen throws %s',
+        async (_where, screen, message) => {
+          const shown = await display(screen)
+          expect(shown).toMatchObject({ status: 0, refresh_rate: 900 })
+          // the URL is the error screen's own: it draws the same image again
+          expect(shown.url.searchParams.get('s')).toBe('error')
+          const props = JSON.parse(shown.url.searchParams.get('p')!)
+          expect(props.screen).toBe(screen)
+          expect(props.error.message).toContain(message)
+
+          const image = await fetch(shown.path)
+          expect(image.headers.get('content-type')).toBe('image/png')
+          expect(await hasInk(image)).toBe(true)
+          // the same name on the next call: the device does not draw the error again
+          expect((await display(screen)).filename).toBe(shown.filename)
+        },
+      )
+
+      it('shows the screen again when it stops throwing', async () => {
+        await $fetch('/throws-toggle')
+        const fine = await display('throws-toggle')
+        expect(fine.url.searchParams.get('s')).toBe('throws-toggle')
+
+        await $fetch('/throws-toggle?on=1')
+        const failed = await display('throws-toggle')
+        expect(failed.url.searchParams.get('s')).toBe('error')
+        expect(failed.filename).not.toBe(fine.filename)
+
+        await $fetch('/throws-toggle')
+        expect((await display('throws-toggle')).filename).toBe(fine.filename)
+      })
+
+      it('serves the error screen when an image is drawn again and its screen throws', async () => {
+        await $fetch('/throws-toggle')
+        const fine = await display('throws-toggle')
+        const before = new Uint8Array(await (await fetch(fine.path)).arrayBuffer())
+        // more images than the server keeps: this one is drawn again from its URL
+        const { api_key } = await setup()
+        for (let index = 0; index < 70; index++)
+          await $fetch('/api/display', {
+            headers: { ID: ID, 'Access-Token': api_key, Model: 'x', Width: String(200 + index) },
+          })
+
+        await $fetch('/throws-toggle?on=1')
+        try {
+          const image = await fetch(fine.path)
+          expect(image.status).toBe(200)
+          const after = new Uint8Array(await image.clone().arrayBuffer())
+          expect(await hasInk(image)).toBe(true)
+          expect(Buffer.from(after).equals(Buffer.from(before))).toBe(false)
+        } finally {
+          await $fetch('/throws-toggle')
+        }
+      })
     })
 
     it('renders the screen at the device size behind a signed url', async () => {
@@ -360,6 +449,20 @@ describe('ssr', async () => {
         invalid.searchParams.set(name, value)
         expect((await fetch(invalid.pathname + invalid.search)).status).toBe(404)
       }
+    })
+
+    it('serves the error screen when the screen throws', async () => {
+      const alias = await fetch(`/alias?token=${token}&screen=throws-setup`)
+      expect(alias.status).toBe(200)
+      expect(alias.headers.get('content-length')).toBeTruthy()
+      expect(await hasInk(alias)).toBe(true)
+
+      const redirect = await $fetch<{ url: string }>('/redirect', {
+        query: { token, screen: 'throws-setup' },
+      })
+      const url = new URL(redirect.url)
+      expect(url.searchParams.get('s')).toBe('error')
+      expect(await hasInk(await fetch(url.pathname + url.search))).toBe(true)
     })
   })
 })
