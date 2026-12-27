@@ -1,6 +1,7 @@
 import { measure, render } from 'takumi-js'
 import { toEinkPng } from './eink'
 import { isTrmnlSide, MAX_TRMNL_SIDE } from './size'
+import { createTurns } from './turns'
 
 export interface RasterizeOptions {
   /** Output width in pixels. @default 800 */
@@ -20,6 +21,10 @@ export interface RenderedTrmnlScreen {
 }
 
 const DOWNLOAD_TIMEOUT = 5000
+/**
+ * Maximum number of bytes a single download may use.
+ */
+const MAX_DOWNLOAD_BYTES = 8 * 1024 * 1024
 
 // What one image downloaded, by URL. A failure stays in it, so that it is not tried a second time.
 class Downloads extends Map<string, Promise<ArrayBuffer>> {
@@ -28,22 +33,18 @@ class Downloads extends Map<string, Promise<ArrayBuffer>> {
   }
 }
 
-const MAX_RENDERS = 2
-let rendering = 0
-const waiting: (() => void)[] = []
+const before =
+  (deadline: AbortSignal): typeof fetch =>
+  (input, init) =>
+    fetch(input, {
+      ...init,
+      signal: init?.signal ? AbortSignal.any([init.signal, deadline]) : deadline,
+    })
 
-async function inTurn<T>(draw: () => Promise<T>): Promise<T> {
-  if (rendering < MAX_RENDERS) rendering++
-  // whoever finishes hands its place over, so the count does not change
-  else await new Promise<void>((resolve) => waiting.push(resolve))
-  try {
-    return await draw()
-  } finally {
-    const next = waiting.shift()
-    if (next) next()
-    else rendering--
-  }
-}
+const offline: typeof fetch = () => Promise.reject(new Error('Not downloaded in time'))
+
+const prepared = createTurns(8, 64)
+const drawn = createTurns(2)
 
 /** HTML and CSS -> Takumi -> dithered e-ink PNG. */
 export async function rasterizeTrmnlHtml(
@@ -60,16 +61,26 @@ export async function rasterizeTrmnlHtml(
     throw new RangeError(
       `[nuxt-trmnl] Cannot render with a devicePixelRatio of ${devicePixelRatio}: it is a number above 0.`,
     )
-  const takumi = {
-    width,
-    height,
-    devicePixelRatio,
-    css,
-    images: { fetchCache: new Downloads(), timeout: DOWNLOAD_TIMEOUT, throwOnError: false },
-  }
-  await measure(html, takumi)
-  return inTurn(async () => {
-    const raw = await render(html, { ...takumi, format: 'raw' })
-    return { html, data: toEinkPng(raw, width, height, depth), contentType: 'image/png' }
+  return prepared(async () => {
+    const takumi = { width, height, devicePixelRatio, css }
+    const images = {
+      fetchCache: new Downloads(),
+      fetch: before(AbortSignal.timeout(DOWNLOAD_TIMEOUT)),
+      timeout: DOWNLOAD_TIMEOUT,
+      maxBytes: MAX_DOWNLOAD_BYTES,
+      // What cannot be downloaded is left out of the image: a slow host must not cost a device its screen.
+      throwOnError: false,
+    }
+    // Laying the screen out is what downloads. Drawing then takes its turn for the pixels only, so a download
+    // that drags on holds no drawing back.
+    await measure(html, { ...takumi, images })
+    return drawn(async () => {
+      const raw = await render(html, {
+        ...takumi,
+        images: { ...images, fetch: offline },
+        format: 'raw',
+      })
+      return { html, data: toEinkPng(raw, width, height, depth), contentType: 'image/png' }
+    })
   })
 }
