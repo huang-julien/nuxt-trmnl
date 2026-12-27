@@ -1,7 +1,7 @@
 import type { RenderedTrmnlScreen } from './screen'
 
-/** 
- * The HTTP response that serves a rendered screen as an image. 
+/**
+ * The HTTP response that serves a rendered screen as an image.
  * @param image The rendered TRMNL screen to serve as an image.
  * @param init Optional response initialization options.
  */
