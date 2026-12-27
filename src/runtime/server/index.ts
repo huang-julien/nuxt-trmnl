@@ -1,5 +1,5 @@
-export { renderTrmnlScreen } from './render'
-export type { RenderTrmnlScreenOptions, RenderedTrmnlScreen } from './render'
+export { renderTrmnlScreen } from './render/screen'
+export type { RenderTrmnlScreenOptions, RenderedTrmnlScreen } from './render/screen'
 export type { TrmnlScreenView, TrmnlView } from '../shared/view'
 export { defineTrmnlSetupHandler } from './handler/setup'
 export type { TrmnlSetupCallback } from './handler/setup'

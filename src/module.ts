@@ -173,7 +173,7 @@ export default defineNuxtModule<ModuleOptions>({
             '}',
           ].join('\n'),
       })
-      nuxt.options.nitro.alias['#trmnl/screens'] = resolver.resolve('./runtime/server/dev-screens')
+      nuxt.options.nitro.alias['#trmnl/screens'] = resolver.resolve('./runtime/server/dev/screens')
     } else {
       nuxt.options.nitro.alias['#trmnl/screens'] = `${outDir}/screens.mjs`
     }
@@ -223,7 +223,7 @@ export default defineNuxtModule<ModuleOptions>({
     addComponent({ name: 'TrmnlScreen', filePath: resolver.resolve('./runtime/app/TrmnlScreen') })
 
     addServerImports([
-      { name: 'renderTrmnlScreen', from: resolver.resolve('./runtime/server/render') },
+      { name: 'renderTrmnlScreen', from: resolver.resolve('./runtime/server/render/screen') },
       { name: 'defineTrmnlSetupHandler', from: resolver.resolve('./runtime/server/handler/setup') },
       {
         name: 'defineTrmnlDisplayHandler',
@@ -264,7 +264,7 @@ export default defineNuxtModule<ModuleOptions>({
     if (nuxt.options.dev) {
       addServerHandler({
         route: '/__trmnl__/:name',
-        handler: resolver.resolve('./runtime/server/preview'),
+        handler: resolver.resolve('./runtime/server/dev/preview'),
       })
     }
   },

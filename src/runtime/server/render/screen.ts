@@ -2,8 +2,8 @@
 import { renderTrmnlScreenHtml } from '#trmnl/screens'
 import { useRuntimeConfig } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
-import { rasterizeTrmnlHtml } from '../shared/raster'
-import type { RasterizeOptions, RenderedTrmnlScreen } from '../shared/raster'
+import { rasterizeTrmnlHtml } from '../../shared/raster'
+import type { RasterizeOptions, RenderedTrmnlScreen } from '../../shared/raster'
 
 export interface RenderTrmnlScreenOptions extends RasterizeOptions {
   /** Props passed to the screen component. */

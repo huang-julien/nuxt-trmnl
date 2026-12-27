@@ -8,7 +8,7 @@ import {
 } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
 import { isTrmnlSide } from '../shared/size'
-import type { RenderedTrmnlScreen } from './render'
+import type { RenderedTrmnlScreen } from './render/screen'
 
 export interface TrmnlDevice {
   /** MAC address, from the `ID` header. */

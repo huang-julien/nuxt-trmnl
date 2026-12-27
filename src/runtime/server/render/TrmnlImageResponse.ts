@@ -1,4 +1,4 @@
-import type { RenderedTrmnlScreen } from './render'
+import type { RenderedTrmnlScreen } from './screen'
 
 /** 
  * The HTTP response that serves a rendered screen as an image. 

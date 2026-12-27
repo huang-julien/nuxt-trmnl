@@ -2,8 +2,8 @@ import { defineHandler } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
 import { readTrmnlDeviceWithKey, trmnlConfig } from '../device'
 import type { TrmnlDevice } from '../device'
-import { signTrmnlScreenImage } from '../image'
-import { renderTrmnlScreen } from '../render'
+import { signTrmnlScreenImage } from '../render/image'
+import { renderTrmnlScreen } from '../render/screen'
 
 export interface TrmnlDisplayScreen {
   /** Screen to render. Needed unless `image` is set. */

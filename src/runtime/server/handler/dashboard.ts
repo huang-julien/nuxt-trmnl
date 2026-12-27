@@ -1,9 +1,9 @@
 import { createError, defineHandler, getValidatedQuery } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
 import { same, trmnlConfig } from '../device'
-import { signTrmnlScreenImage } from '../image'
-import { renderTrmnlScreen } from '../render'
-import { TrmnlImageResponse } from '../TrmnlImageResponse'
+import { signTrmnlScreenImage } from '../render/image'
+import { renderTrmnlScreen } from '../render/screen'
+import { TrmnlImageResponse } from '../render/TrmnlImageResponse'
 import { notFound } from '../schema/common'
 import { trmnlDashboardQuerySchema } from '../schema/dashboard'
 

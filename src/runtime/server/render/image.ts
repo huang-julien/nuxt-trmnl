@@ -1,8 +1,8 @@
 import type { RequestEvent } from 'nuxt/server'
-import { same, sign, trmnlImageName, trmnlImageUrl } from './device'
-import { renderTrmnlScreen } from './render'
-import type { RenderedTrmnlScreen } from './render'
-import type { TrmnlScreenImageQuery } from './schema/image'
+import { same, sign, trmnlImageName, trmnlImageUrl } from '../device'
+import { renderTrmnlScreen } from './screen'
+import type { RenderedTrmnlScreen } from './screen'
+import type { TrmnlScreenImageQuery } from '../schema/image'
 
 export interface TrmnlSignedScreen {
   screen: string

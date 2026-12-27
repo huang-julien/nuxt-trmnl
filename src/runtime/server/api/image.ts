@@ -1,6 +1,6 @@
 import { createError, defineHandler, getRouterParam, getValidatedQuery } from 'nuxt/server'
-import { renderTrmnlSignedScreen } from '../image'
-import { TrmnlImageResponse } from '../TrmnlImageResponse'
+import { renderTrmnlSignedScreen } from '../render/image'
+import { TrmnlImageResponse } from '../render/TrmnlImageResponse'
 import { notFound } from '../schema/common'
 import { trmnlScreenImageQuerySchema } from '../schema/image'
 

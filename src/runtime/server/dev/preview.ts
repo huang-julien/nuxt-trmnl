@@ -1,6 +1,6 @@
 import { createError, defineHandler, getRouterParam, getValidatedQuery } from 'nuxt/server'
-import { renderTrmnlScreen } from './render'
-import { trmnlPreviewQuerySchema } from './schema/preview'
+import { renderTrmnlScreen } from '../render/screen'
+import { trmnlPreviewQuerySchema } from './schema'
 
 // Dev-only: GET /__trmnl__/<screen>.png or /__trmnl__/<screen>.html
 // Query: width, height, depth (1, 2 or 4), dpr, props (JSON object).

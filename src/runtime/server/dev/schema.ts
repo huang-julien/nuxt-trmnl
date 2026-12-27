@@ -1,5 +1,5 @@
 import * as v from 'valibot'
-import { json, positive, props, side } from './common'
+import { json, positive, props, side } from '../schema/common'
 
 /** `/__trmnl__/<screen>.png?width=&height=&depth=&dpr=&props=` */
 export const trmnlPreviewQuerySchema = v.object({
