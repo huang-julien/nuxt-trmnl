@@ -9,7 +9,8 @@
     "no-shadow": "off",
     "no-underscore-dangle": "off",
     "unicorn/consistent-function-scoping": "off",
-    "unicorn/no-array-sort": "off"
+    "unicorn/no-array-sort": "off",
+    "import/no-unassigned-import": ["warn", { "allow": ["**/*.css", "#build/css"] }]
   },
   "ignorePatterns": ["dist", ".nuxt", ".output", "playground/storybook-static"]
 }

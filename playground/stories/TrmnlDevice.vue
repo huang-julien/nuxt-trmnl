@@ -1,13 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import type { Component } from 'vue'
-import { renderTrmnlComponent } from '#trmnl/render'
 import { devices, type DeviceName } from './devices'
 
 const props = withDefaults(
   defineProps<{
-    /** The screen component, imported from `screens/`. */
-    screen: Component
+    /** Name of a screen of `screens/`. */
+    screen: string
     /** Panel to imitate. */
     device?: DeviceName
     /** Bits per pixel. `device` uses the panel's own depth. */
@@ -40,24 +38,41 @@ async function renderScreen() {
   const current = ++run
   const started = performance.now()
   try {
-    const { data } = await renderTrmnlComponent(props.screen, {
-      width: panel.value.width,
-      height: panel.value.height,
-      depth: depth.value,
-      devicePixelRatio: panel.value.devicePixelRatio,
-      props: props.screenProps,
-    })
+    const data = await fetchScreen()
     // a newer render started while this one ran
     if (current !== run) return
     release()
-    src.value = URL.createObjectURL(new Blob([data], { type: 'image/png' }))
-    info.value = { bytes: data.byteLength, ms: Math.round(performance.now() - started) }
+    src.value = URL.createObjectURL(data)
+    info.value = { bytes: data.size, ms: Math.round(performance.now() - started) }
     error.value = undefined
   } catch (cause) {
     if (current !== run) return
     console.error(cause)
     error.value = cause
   }
+}
+
+/** The image of the Nuxt dev server, which also serves Storybook at `/_storybook/`. */
+async function fetchScreen() {
+  const { width, height, devicePixelRatio } = panel.value
+  const query = new URLSearchParams({
+    width: String(width),
+    height: String(height),
+    depth: String(depth.value),
+    dpr: String(devicePixelRatio),
+  })
+  if (props.screenProps) query.set('props', JSON.stringify(props.screenProps))
+
+  const response = await fetch(`/__trmnl__/${encodeURIComponent(props.screen)}.png?${query}`)
+  const type = response.headers.get('content-type') || ''
+  if (response.ok && type.startsWith('image/png')) return response.blob()
+  if (type.includes('json')) {
+    const { message, statusText } = await response.json()
+    throw new Error(message || statusText || `HTTP ${response.status}`)
+  }
+  throw new Error(
+    'screens are rendered by the Nuxt dev server. Run `pnpm dev` and open /_storybook/ on it.',
+  )
 }
 
 function release() {

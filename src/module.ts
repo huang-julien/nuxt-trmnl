@@ -10,13 +10,12 @@ import {
   addServerImports,
   addServerTemplate,
   addTemplate,
-  addVitePlugin,
   createResolver,
   defineNuxtModule,
   isNuxtMajorVersion,
   updateTemplates,
 } from '@nuxt/kit'
-import { ENVIRONMENT, clientStylePlugin, screenEnvironmentPlugins } from './build'
+import { ENVIRONMENT, screenEnvironmentPlugins } from './build'
 import { createDevBridge } from './dev-bridge'
 import { DEV_SERVER_IMPORTS_URL, SERVER_IMPORTS_ID, createServerImports } from './server-imports'
 
@@ -144,8 +143,6 @@ export default defineNuxtModule<ModuleOptions>({
       )
     })
 
-    addVitePlugin(clientStylePlugin({ dir, cssRegistry }), { server: false })
-
     nuxt.options.nitro.alias ||= {}
     if (nuxt.options.dev) {
       const bridge = await createDevBridge()
@@ -216,7 +213,6 @@ export default defineNuxtModule<ModuleOptions>({
     })
 
     nuxt.options.alias['#trmnl/server'] = resolver.resolve('./runtime/server/index')
-    nuxt.options.alias['#trmnl/render'] = resolver.resolve('./runtime/shared/render')
 
     addImports({ name: 'useTrmnlView', from: resolver.resolve('./runtime/app/view') })
     // Only resolves in screens: it reads the screens of the `trmnl` environment.

@@ -3,6 +3,8 @@ import type { Component } from 'vue'
 import { renderToString } from '@vue/server-renderer'
 import { createHead } from '@unhead/vue/server'
 import { applyPlugins, createNuxtApp } from '#app/nuxt'
+// @ts-ignore virtual file, which only some TypeScript projects resolve
+import '#build/css'
 // @ts-expect-error virtual file
 import plugins from '#build/plugins'
 // @ts-expect-error virtual file
@@ -49,5 +51,5 @@ export async function renderTrmnlScreenHtml(
   await nuxt.hooks.callHook('app:created', vueApp)
 
   const html = await renderToString(vueApp, ssrContext)
-  return { html, css: getTrmnlCss(ssrContext.modules) }
+  return { html, css: getTrmnlCss(ssrContext.modules!) }
 }

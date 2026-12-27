@@ -4,9 +4,13 @@ import type { Plugin } from 'vite'
 
 export const ENVIRONMENT = 'trmnl'
 const SCREENS_ID = 'virtual:nuxt-trmnl/screens'
-const STYLE_IMPORT_RE = /^import\s+(["'])([^"']+[?&]vue&type=style[^"']*)\1;?$/gm
+const CSS_RE = /\.(?:css|less|sass|scss|styl|stylus|pcss|postcss|sss)(?:$|\?)/
+const CSS_SPECIFIER_RE = /\.(?:css|less|sass|scss|styl|stylus|pcss|postcss|sss)["'?]/
+// requests Vite answers with something else than a stylesheet
+const NOT_A_SHEET_RE = /[?&](?:raw|url|inline|direct|worker|sharedworker)\b/
 
 const normalize = (path: string) => path.replace(/\\/g, '/')
+const isSheet = (id: string) => CSS_RE.test(id) && !NOT_A_SHEET_RE.test(id)
 
 export interface ScreenEnvironmentOptions {
   /** Absolute path of the screens directory. */
@@ -28,6 +32,7 @@ export interface ScreenEnvironmentOptions {
  */
 export function screenEnvironmentPlugins(nuxt: Nuxt, options: ScreenEnvironmentOptions): Plugin[] {
   const isScreenEnvironment = (environment: { name: string }) => environment.name === ENVIRONMENT
+  const sheets = new Map<string, string>()
 
   return [
     {
@@ -94,57 +99,59 @@ export function screenEnvironmentPlugins(nuxt: Nuxt, options: ScreenEnvironmentO
       },
     },
     {
-      // Vite drops CSS from server builds. Each component's style imports are swapped for
-      // `?inline` ones and registered under the id plugin-vue adds to `ssrContext.modules`,
-      // so the renderer can pick the CSS of exactly the components a screen rendered.
-      name: 'nuxt-trmnl:style',
+      // runs between `vite:css`, which compiles a stylesheet, and `vite:css-post`, which drops it from server builds
+      name: 'nuxt-trmnl:css',
+      applyToEnvironment: isScreenEnvironment,
+      transform(code, id) {
+        if (isSheet(id)) sheets.set(id, code)
+      },
+    },
+    {
+      // Each stylesheet registers itself, and each module that imports one says so. A component does it under the
+      // id plugin-vue adds to `ssrContext.modules`, so a screen gets the CSS of exactly what it rendered.
+      name: 'nuxt-trmnl:css-register',
       enforce: 'post',
       applyToEnvironment: isScreenEnvironment,
       transform(code, id) {
-        const [file, query] = normalize(id).split('?') as [string, string | undefined]
-        if (query || !file.endsWith('.vue')) return
-        return inlineStyles(
-          code,
-          normalize(relative(this.environment.config.root, file)),
-          options.cssRegistry,
-        )
+        const { root } = this.environment.config
+        if (isSheet(id)) {
+          const key = normalize(relative(root, id))
+          return {
+            code: [
+              code,
+              `import { registerTrmnlCss } from ${JSON.stringify(options.cssRegistry)}`,
+              `export const __trmnlCss = registerTrmnlCss(${JSON.stringify(key)}, ${JSON.stringify(sheets.get(id) ?? '')})`,
+            ].join('\n'),
+            map: null,
+            moduleSideEffects: 'no-treeshake',
+          }
+        }
+        if (!CSS_SPECIFIER_RE.test(code)) return
+
+        const specifiers = new Set<string>()
+        for (const node of this.parse(code).body) {
+          if ('source' in node && node.source && isSheet(node.source.value))
+            specifiers.add(node.source.value)
+        }
+        if (!specifiers.size) return
+
+        const file = normalize(id).split('?')[0]!
+        const component = file.endsWith('.vue')
+          ? JSON.stringify(normalize(relative(root, file)))
+          : 'undefined'
+        // Reading an export also keeps Vite from removing a chunk that only holds CSS.
+        return {
+          code: [
+            code,
+            `import { linkTrmnlCss } from ${JSON.stringify(options.cssRegistry)}`,
+            ...[...specifiers].flatMap((specifier, index) => [
+              `import { __trmnlCss as __trmnlCss${index} } from ${JSON.stringify(specifier)}`,
+              `linkTrmnlCss(__trmnlCss${index}, ${component})`,
+            ]),
+          ].join('\n'),
+          map: null,
+        }
       },
     },
   ]
-}
-
-export function clientStylePlugin(
-  options: Pick<ScreenEnvironmentOptions, 'dir' | 'cssRegistry'>,
-): Plugin {
-  return {
-    name: 'nuxt-trmnl:client-style',
-    enforce: 'post',
-    transform(code, id) {
-      const [file, query] = normalize(id).split('?') as [string, string | undefined]
-      if (query || !file.endsWith('.vue') || !file.startsWith(`${options.dir}/`)) return
-      return inlineStyles(code, file, options.cssRegistry)
-    },
-  }
-}
-
-function inlineStyles(code: string, key: string, cssRegistry: string) {
-  const imports: string[] = []
-  const rewritten = code.replace(STYLE_IMPORT_RE, (_match, _quote, specifier: string) => {
-    // `inline` has to come before `lang.css`: Vite detects CSS by how the id ends
-    imports.push(
-      `import __trmnl_css_${imports.length} from ${JSON.stringify(specifier.replace(/&lang\./, '&inline&lang.'))}`,
-    )
-    return ''
-  })
-  if (!imports.length) return
-
-  return {
-    code: [
-      rewritten,
-      ...imports,
-      `import { registerTrmnlCss } from ${JSON.stringify(cssRegistry)}`,
-      `registerTrmnlCss(${JSON.stringify(key)}, [${imports.map((_, index) => `__trmnl_css_${index}`).join(', ')}].join('\\n'))`,
-    ].join('\n'),
-    map: null,
-  }
 }

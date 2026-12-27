@@ -143,6 +143,8 @@ Both take `width`, `height`, `depth` (1, 2 or 4), `dpr` and `props` (a JSON obje
 
 These routes do not exist in production.
 
+A Storybook story can show a screen with an image on that URL: `@nuxtjs/storybook` serves Storybook from the same dev server, at `/_storybook/`.
+
 ### What a screen can use
 
 A screen is rendered on the server only. Next to the app's auto-imports (composables, components), it also gets the server's:
@@ -153,6 +155,8 @@ A screen is rendered on the server only. Next to the app's auto-imports (composa
 A screen calls the same functions as your server routes, so state kept in a `server/utils` module is shared with them.
 
 When the app and the server both auto-import a name, such as `useRuntimeConfig`, a screen gets the app's one.
+
+For its styles, a screen can use `<style>` blocks (`scoped` and `module` included), the stylesheets it imports, and those of Nuxt's `css` option. The `css` option applies to every screen, the rest only to the screens that render the component it belongs to.
 
 `screens/` is type-checked with the app. The server's auto-imports are declared for that whole TypeScript project, but at runtime they only exist in screens.
 
@@ -428,7 +432,7 @@ export default defineNuxtConfig({
   # Generate type stubs
   pnpm dev:prepare
   
-  # Develop with the playground
+  # Develop with the playground, and its Storybook at /_storybook/
   pnpm dev
   
   # Build the playground

@@ -1,6 +1,8 @@
+import { readdir, readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
-import { setup, $fetch, fetch, url } from '@nuxt/test-utils/e2e'
+import { setup, $fetch, fetch, url, useTestContext } from '@nuxt/test-utils/e2e'
+import { centrePixel, CSS_SCREENS } from './utils'
 
 describe('ssr', async () => {
   await setup({
@@ -65,6 +67,34 @@ describe('ssr', async () => {
   it('does not expose screens as pages or preview routes in production', async () => {
     expect((await fetch('/hello')).status).toBe(404)
     expect((await fetch('/__trmnl__/hello.png')).status).toBe(404)
+  })
+
+  describe('css of a screen', () => {
+    const centre = async (screen: string) => centrePixel(await fetch(`/png?screen=${screen}`))
+
+    it.each(CSS_SCREENS)('draws %s', async (_source, screen) => {
+      expect(await centre(screen)).toBe('black')
+    })
+
+    it('does not give a screen the CSS of the others', async () => {
+      // the others are loaded: their CSS is registered
+      for (const screen of ['css-imported', 'css-shared-a']) await centre(screen)
+      expect(await centre('css-none')).toBe('white')
+
+      const colors = []
+      for (const color of ['black', 'white', 'black'])
+        colors.push(await centre(`css-same-${color}`))
+      expect(colors).toEqual(['black', 'white', 'black'])
+    })
+  })
+
+  it('sends nothing of the screens to the browser', async () => {
+    const dir = `${useTestContext().nuxt!.options.nitro.output!.dir}/public/_nuxt`
+    const files = (await readdir(dir)).filter((file) => /\.(?:js|css)$/.test(file))
+    const client = await Promise.all(files.map((file) => readFile(`${dir}/${file}`, 'utf8')))
+    // the app's own CSS is there
+    expect(client.join()).toContain('.trmnl-global-fill')
+    expect(client.join()).not.toMatch(/HELLO_SCREEN_MARKER|\.imported-fill|\._fill_/)
   })
 
   describe('screens inside a screen', () => {
