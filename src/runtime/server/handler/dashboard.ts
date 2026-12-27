@@ -3,7 +3,7 @@ import type { RequestEvent } from 'nuxt/server'
 import { same, trmnlConfig } from '../device'
 import { signTrmnlScreenImage } from '../image'
 import { renderTrmnlScreen } from '../render'
-import { trmnlImageResponse } from '../response'
+import { TrmnlImageResponse } from '../TrmnlImageResponse'
 import { notFound } from '../schema/common'
 import { trmnlDashboardQuerySchema } from '../schema/dashboard'
 
@@ -71,7 +71,7 @@ export function defineTrmnlAliasHandler(callback: TrmnlDashboardCallback) {
   return defineHandler(async (event) => {
     const image = await render(await resolve(event, callback), event)
     if (!image) throw createError({ status: 404 })
-    return trmnlImageResponse(image)
+    return new TrmnlImageResponse(image)
   })
 }
 
