@@ -2,7 +2,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
 import { setup, $fetch, fetch, url, useTestContext } from '@nuxt/test-utils/e2e'
-import { centrePixel, CSS_SCREENS, hasInk, THROWING_SCREENS } from './utils'
+import { centrePixel, CSS_SCREENS, hasInk, IMAGE_SCREENS, THROWING_SCREENS } from './utils'
 
 describe('ssr', async () => {
   await setup({
@@ -85,6 +85,18 @@ describe('ssr', async () => {
       for (const color of ['black', 'white', 'black'])
         colors.push(await centre(`css-same-${color}`))
       expect(colors).toEqual(['black', 'white', 'black'])
+    })
+  })
+
+  describe('pictures of a screen', () => {
+    const centre = async (screen: string) => centrePixel(await fetch(`/png?screen=${screen}`))
+
+    it.each(IMAGE_SCREENS)('draws %s', async (_source, screen) => {
+      expect(await centre(screen)).toBe('black')
+    })
+
+    it('draws a screen without the picture that does not exist', async () => {
+      expect(await centre('image-missing')).toBe('white')
     })
   })
 

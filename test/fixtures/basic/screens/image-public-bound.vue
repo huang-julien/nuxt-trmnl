@@ -1,0 +1,7 @@
+<script setup lang="ts">
+const name = 'public'
+</script>
+
+<template>
+  <img :src="`/${name}.png`" width="800" height="480" />
+</template>

@@ -2,7 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
 import { setup, fetch } from '@nuxt/test-utils/e2e'
-import { centrePixel, CSS_SCREENS, THROWING_SCREENS } from './utils'
+import { centrePixel, CSS_SCREENS, IMAGE_SCREENS, THROWING_SCREENS } from './utils'
 
 const rootDir = fileURLToPath(new URL('./fixtures/basic', import.meta.url))
 const centre = async (screen: string) => centrePixel(await fetch(`/__trmnl__/${screen}.png`))
@@ -17,6 +17,14 @@ describe('dev', async () => {
   it('does not give a screen the CSS of the others', async () => {
     for (const screen of ['css-imported', 'css-shared-a']) await centre(screen)
     expect(await centre('css-none')).toBe('white')
+  })
+
+  it.each(IMAGE_SCREENS)('draws %s', async (_source, screen) => {
+    expect(await centre(screen)).toBe('black')
+  })
+
+  it('draws a screen without the picture that does not exist', async () => {
+    expect(await centre('image-missing')).toBe('white')
   })
 
   it.each(THROWING_SCREENS)(

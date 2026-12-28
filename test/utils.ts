@@ -10,6 +10,18 @@ export const CSS_SCREENS = [
   ['a stylesheet two screens import, from the other one', 'css-shared-b'],
 ] as const
 
+/** Screens of the fixture that are black when their picture is drawn, and where it comes from. Vite inlines files under 4 KB. */
+export const IMAGE_SCREENS = [
+  ['a picture over 4 KB imported in a script', 'image-script'],
+  ['a picture over 4 KB in a template', 'image-template'],
+  ['a picture over 4 KB behind the `~` alias', 'image-alias'],
+  ['a picture under 4 KB', 'image-small'],
+  ['a picture of public/', 'image-public'],
+  ['a picture of public/ behind a bound URL', 'image-public-bound'],
+  ['a picture over 4 KB in a stylesheet', 'image-css'],
+  ['a picture of public/ in a stylesheet', 'image-css-public'],
+] as const
+
 /** Screens of the fixture that throw while they render, where they throw, and a part of the error. */
 export const THROWING_SCREENS = [
   ['in setup', 'throws-setup', 'THROWS_SETUP_MARKER'],
