@@ -4,6 +4,12 @@ import { describe, it, expect } from 'vitest'
 import { setup, $fetch, fetch, url, useTestContext } from '@nuxt/test-utils/e2e'
 import { centrePixel, CSS_SCREENS, hasInk, THROWING_SCREENS } from './utils'
 
+const clientFiles = async () => {
+  const dir = `${useTestContext().nuxt!.options.nitro.output!.dir}/public/_nuxt`
+  const files = (await readdir(dir)).filter((file) => /\.(?:js|css)$/.test(file))
+  return Promise.all(files.map((file) => readFile(`${dir}/${file}`, 'utf8')))
+}
+
 describe('ssr', async () => {
   await setup({
     rootDir: fileURLToPath(new URL('./fixtures/basic', import.meta.url)),
@@ -108,12 +114,27 @@ describe('ssr', async () => {
   })
 
   it('sends nothing of the screens to the browser', async () => {
-    const dir = `${useTestContext().nuxt!.options.nitro.output!.dir}/public/_nuxt`
-    const files = (await readdir(dir)).filter((file) => /\.(?:js|css)$/.test(file))
-    const client = await Promise.all(files.map((file) => readFile(`${dir}/${file}`, 'utf8')))
+    const client = await clientFiles()
     // the app's own CSS is there
     expect(client.join()).toContain('.trmnl-global-fill')
     expect(client.join()).not.toMatch(/HELLO_SCREEN_MARKER|\.imported-fill|\._fill_/)
+  })
+
+  describe('import.meta.trmnl', () => {
+    it('is true in a screen render', async () => {
+      expect(await $fetch('/mashup?screen=flag')).toContain('FLAG[IN_SCREEN_MARKER:true:true]')
+    })
+
+    it('is false in a page render and in server code', async () => {
+      expect(await $fetch('/flag')).toContain('FLAG[IN_APP_MARKER:false:false]')
+      expect(await $fetch('/api/flag')).toEqual({ trmnl: false })
+    })
+
+    it('is replaced in the client build', async () => {
+      const client = (await clientFiles()).join()
+      expect(client).toContain('IN_APP_MARKER')
+      expect(client).not.toMatch(/IN_SCREEN_MARKER|import\.meta\.trmnl/)
+    })
   })
 
   describe('screens inside a screen', () => {

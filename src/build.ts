@@ -39,6 +39,7 @@ export function screenEnvironmentPlugins(nuxt: Nuxt, options: ScreenEnvironmentO
       name: 'nuxt-trmnl:environment',
       config() {
         return {
+          define: { 'import.meta.trmnl': false },
           environments: {
             [ENVIRONMENT]: {
               consumer: 'server',
@@ -46,6 +47,7 @@ export function screenEnvironmentPlugins(nuxt: Nuxt, options: ScreenEnvironmentO
                 'import.meta.server': true,
                 'import.meta.client': false,
                 'import.meta.dev': nuxt.options.dev,
+                'import.meta.trmnl': true,
               },
               build: {
                 ssr: true,

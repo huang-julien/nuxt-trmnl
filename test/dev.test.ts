@@ -19,6 +19,16 @@ describe('dev', async () => {
     expect(await centre('css-none')).toBe('white')
   })
 
+  it('sets `import.meta.trmnl` in a screen render only', async () => {
+    const text = async (path: string) => (await fetch(path)).text()
+    expect(await text('/__trmnl__/flag.html')).toContain('FLAG[IN_SCREEN_MARKER:true:true]')
+    expect(await text('/flag')).toContain('FLAG[IN_APP_MARKER:false:false]')
+    expect(JSON.parse(await text('/api/flag'))).toEqual({ trmnl: false })
+    const plugin = await text('/_nuxt/plugins/flag.ts')
+    expect(plugin).toContain('IN_APP_MARKER')
+    expect(plugin).not.toContain('import.meta.trmnl')
+  })
+
   it.each(THROWING_SCREENS)(
     'answers 500 with the error when a screen throws %s',
     async (_where, screen, message) => {
