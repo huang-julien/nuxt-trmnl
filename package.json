@@ -9,7 +9,16 @@
     ".": {
       "types": "./dist/types.d.mts",
       "import": "./dist/module.mjs"
-    }
+    },
+    "./runtime/server": {
+      "types": "./dist/runtime/server/index.d.ts",
+      "import": "./dist/runtime/server/index.js"
+    },
+    "./runtime/app": {
+      "types": "./dist/runtime/app/index.d.ts",
+      "import": "./dist/runtime/app/index.js"
+    },
+    "./package.json": "./package.json"
   },
   "main": "./dist/module.mjs",
   "files": [
