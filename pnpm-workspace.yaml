@@ -1,0 +1,2 @@
+patchedDependencies:
+  '@nuxt/kit@4.7.1': patches/@nuxt__kit@4.7.1.patch
