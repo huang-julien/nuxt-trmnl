@@ -439,7 +439,7 @@ export default defineNuxtConfig({
 | `refreshRate`    | `900`                |                              | Seconds a device sleeps between two calls, unless a handler says otherwise.       |
 | `dashboardToken` |                      | `NUXT_TRMNL_DASHBOARD_TOKEN` | Secret the TRMNL dashboard sends to the Alias and Redirect handlers.              |
 | `cloudApiKey`    |                      | `NUXT_TRMNL_CLOUD_API_KEY`   | API key of the device on trmnl.com whose playlist `{ cloud: true }` shows.        |
-| `imagePath`      | `'/api/trmnl/image'` |                              | Path of the signed image route. `false` removes it: the display and Redirect handlers cannot answer with a screen. |
+| `imagePath`      | `'/api/trmnl/image'` |                              | Path of the signed image route, relative to `app.baseURL`. `false` removes it: the display and Redirect handlers cannot answer with a screen. |
 | `errorScreen`    | `true`               |                              | Send a device an error screen in place of a screen that throws. `false` leaves the device on the image it has. |
 
 ## Contribution
