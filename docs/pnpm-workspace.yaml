@@ -1,0 +1,5 @@
+# Docus reads its database with node:sqlite, better-sqlite3 is only there as its peer dependency
+ignoredBuiltDependencies:
+  - better-sqlite3
+  - esbuild
+  - vue-demi

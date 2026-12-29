@@ -1,0 +1,15 @@
+{
+  "name": "nuxt-trmnl-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nuxt dev",
+    "build": "nuxt build",
+    "generate": "nuxt generate"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "docus": "5.15.1",
+    "nuxt": "^4.7.1"
+  }
+}
