@@ -14,6 +14,19 @@ export interface RasterizeOptions {
   devicePixelRatio?: number
 }
 
+/** Reads the file the server has at a root-relative URL, `undefined` when it has none. */
+export type ReadAsset = (
+  url: string,
+  signal?: AbortSignal | null,
+) => Promise<Uint8Array<ArrayBuffer> | undefined>
+
+export interface RasterizeContext {
+  /** Reads what the screen links to with a root-relative URL. */
+  readAsset?: ReadAsset
+  /** Called for each file the screen is drawn without. */
+  onMissing?: (url: string, error: unknown) => void
+}
+
 export interface RenderedTrmnlScreen {
   html: string
   data: Uint8Array<ArrayBuffer>
@@ -26,6 +39,8 @@ const DOWNLOAD_TIMEOUT = 5000
  */
 const MAX_DOWNLOAD_BYTES = 8 * 1024 * 1024
 
+const ROOT_RELATIVE_RE = /^\/(?!\/)/
+
 // What one image downloaded, by URL. A failure stays in it, so that it is not tried a second time.
 class Downloads extends Map<string, Promise<ArrayBuffer>> {
   override delete() {
@@ -34,12 +49,14 @@ class Downloads extends Map<string, Promise<ArrayBuffer>> {
 }
 
 const before =
-  (deadline: AbortSignal): typeof fetch =>
-  (input, init) =>
-    fetch(input, {
-      ...init,
-      signal: init?.signal ? AbortSignal.any([init.signal, deadline]) : deadline,
-    })
+  (deadline: AbortSignal, readAsset?: ReadAsset): typeof fetch =>
+  async (input, init) => {
+    const signal = init?.signal ? AbortSignal.any([init.signal, deadline]) : deadline
+    if (!readAsset || !ROOT_RELATIVE_RE.test(String(input)))
+      return fetch(input, { ...init, signal })
+    const data = await readAsset(String(input), signal)
+    return new Response(data, { status: data ? 200 : 404 })
+  }
 
 const offline: typeof fetch = () => Promise.reject(new Error('Not downloaded in time'))
 
@@ -51,6 +68,7 @@ export async function rasterizeTrmnlHtml(
   html: string,
   css: string,
   options: RasterizeOptions = {},
+  { readAsset, onMissing }: RasterizeContext = {},
 ): Promise<RenderedTrmnlScreen> {
   const { width = 800, height = 480, depth = 2, devicePixelRatio = 1 } = options
   if (!isTrmnlSide(width) || !isTrmnlSide(height))
@@ -63,9 +81,10 @@ export async function rasterizeTrmnlHtml(
     )
   return prepared(async () => {
     const takumi = { width, height, devicePixelRatio, css }
+    const downloads = new Downloads()
     const images = {
-      fetchCache: new Downloads(),
-      fetch: before(AbortSignal.timeout(DOWNLOAD_TIMEOUT)),
+      fetchCache: downloads,
+      fetch: before(AbortSignal.timeout(DOWNLOAD_TIMEOUT), readAsset),
       timeout: DOWNLOAD_TIMEOUT,
       maxBytes: MAX_DOWNLOAD_BYTES,
       // What cannot be downloaded is left out of the image: a slow host must not cost a device its screen.
@@ -74,6 +93,8 @@ export async function rasterizeTrmnlHtml(
     // Laying the screen out is what downloads. Drawing then takes its turn for the pixels only, so a download
     // that drags on holds no drawing back.
     await measure(html, { ...takumi, images })
+    for (const [url, download] of downloads)
+      await download.catch((error: unknown) => onMissing?.(url, error))
     return drawn(async () => {
       const raw = await render(html, {
         ...takumi,

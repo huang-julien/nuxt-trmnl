@@ -18,6 +18,7 @@ import {
 } from '@nuxt/kit'
 import { ENVIRONMENT, screenEnvironmentPlugins } from './build'
 import { createDevBridge } from './dev-bridge'
+import type { PublicAssetsDir } from './dev-bridge'
 import { DEV_SERVER_IMPORTS_URL, SERVER_IMPORTS_ID, createServerImports } from './server-imports'
 
 export type { TrmnlDevice } from './runtime/server/device'
@@ -114,7 +115,9 @@ export default defineNuxtModule<ModuleOptions>({
     const serverImports = createServerImports({ dir, dev: nuxt.options.dev })
     plugins.push(...serverImports.plugins)
     let reloadServer = async () => {}
+    let publicAssets: PublicAssetsDir[] = []
     nuxt.hook('nitro:init', (nitro) => {
+      publicAssets = nitro.options.publicAssets
       reloadServer = () =>
         (nitro.hooks.callHook as (name: string) => Promise<void>)(
           nuxt.options._nitroMajor === 3 ? 'build:reload' : 'rollup:reload',
@@ -172,7 +175,10 @@ export default defineNuxtModule<ModuleOptions>({
 
     nuxt.options.nitro.alias ||= {}
     if (nuxt.options.dev) {
-      const bridge = await createDevBridge()
+      const bridge = await createDevBridge({
+        baseURL: nuxt.options.app.baseURL,
+        publicAssets: () => publicAssets,
+      })
       plugins.push(bridge.plugin)
       nuxt.hook('close', bridge.close)
       addServerTemplate({
@@ -198,8 +204,14 @@ export default defineNuxtModule<ModuleOptions>({
           ].join('\n'),
       })
       nuxt.options.nitro.alias['#trmnl/screens'] = resolver.resolve('./runtime/server/dev/screens')
+      nuxt.options.nitro.alias['#trmnl/assets'] = resolver.resolve('./runtime/server/dev/assets')
     } else {
       nuxt.options.nitro.alias['#trmnl/screens'] = `${outDir}/screens.mjs`
+      nuxt.options.nitro.alias['#trmnl/assets'] = resolver.resolve('./runtime/server/render/assets')
+      nuxt.options.nitro.alias['#trmnl/public-assets'] =
+        nuxt.options._nitroMajor === 3
+          ? '#nitro/virtual/public-assets'
+          : '#nitro-internal-virtual/public-assets'
     }
 
     ;((nuxt as unknown as { _appServerEnvironments?: Set<string> })._appServerEnvironments ??=

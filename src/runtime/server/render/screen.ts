@@ -1,5 +1,7 @@
 // @ts-expect-error resolved by the module: the built `trmnl` environment, or its dev runner
 import { renderTrmnlScreenHtml } from '#trmnl/screens'
+// @ts-expect-error resolved by the module: `./assets`, or `../dev/assets` in dev
+import { readTrmnlAsset } from '#trmnl/assets'
 import { createError, useRuntimeConfig } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
 import { TRMNL_ERROR_SCREEN } from '../../shared/error'
@@ -46,7 +48,13 @@ export async function renderTrmnlScreen(
   })) as { html: string; css: string } | null
   if (!rendered) return null
 
-  return rasterizeTrmnlHtml(rendered.html, rendered.css, options)
+  return rasterizeTrmnlHtml(rendered.html, rendered.css, options, {
+    readAsset: readTrmnlAsset,
+    onMissing: (url, error) =>
+      console.warn(
+        `[nuxt-trmnl] Screen "${name}" is drawn without ${url}: ${error instanceof Error ? error.message : String(error)}`,
+      ),
+  })
 }
 
 /**

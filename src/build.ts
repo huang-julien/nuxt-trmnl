@@ -54,6 +54,8 @@ export function screenEnvironmentPlugins(nuxt: Nuxt, options: ScreenEnvironmentO
                 outDir: options.outDir,
                 emptyOutDir: true,
                 copyPublicDir: false,
+                // no browser asks for the file: the renderer needs its bytes
+                assetsInlineLimit: () => true,
                 rolldownOptions: {
                   input: { screens: options.entry },
                   output: {
