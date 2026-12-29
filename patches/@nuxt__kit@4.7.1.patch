@@ -1,0 +1,13 @@
+diff --git a/dist/index.mjs b/dist/index.mjs
+index 17f8005698f1bf07725bab5e081f1309e2c01950..fa008df90350cdb699514c54149ff13af38aa741 100644
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -2550,7 +2550,7 @@ function recoverThrottledChanges(watcher) {
+ 		const key = toKey(path);
+ 		if (stats) {
+ 			tracked.set(key, {
+-				mtimeMs: stats.mtimeMs,
++				mtimeMs: Number(stats.mtimeMs),
+ 				path
+ 			});
+ 			return;

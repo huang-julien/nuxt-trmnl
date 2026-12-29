@@ -10,6 +10,7 @@ import {
   addServerImports,
   addServerTemplate,
   addTemplate,
+  addTypeTemplate,
   createResolver,
   defineNuxtModule,
   isNuxtMajorVersion,
@@ -142,6 +143,22 @@ export default defineNuxtModule<ModuleOptions>({
           return (path.startsWith('.') ? path : `./${path}`).replace(/\.[cm]?[jt]sx?$/, '')
         }),
     })
+    addTypeTemplate(
+      {
+        filename: 'types/trmnl-import-meta.d.ts',
+        getContents: () =>
+          [
+            'declare global {',
+            '  interface ImportMeta {',
+            '    /** Whether the code runs in the render of a TRMNL screen. */',
+            '    readonly trmnl: boolean',
+            '  }',
+            '}',
+            'export {}',
+          ].join('\n'),
+      },
+      { nuxt: true, nitro: true, shared: true },
+    )
     nuxt.hook('builder:watch', async (_event, path) => {
       if (!(await serverImports.refresh(resolver.resolve(nuxt.options.srcDir, path)))) return
       await updateTemplates({ filter: (template) => template.filename === types.filename })
@@ -232,6 +249,7 @@ export default defineNuxtModule<ModuleOptions>({
     nuxt.hook('nitro:config', (nitro) => {
       nitro.externals ||= {}
       nitro.externals.external = [...(nitro.externals.external || []), /@takumi-rs\/core/]
+      nitro.replace = { ...nitro.replace, 'import.meta.trmnl': 'false' }
     })
 
     nuxt.options.alias['#trmnl/server'] = resolver.resolve('./runtime/server/index')

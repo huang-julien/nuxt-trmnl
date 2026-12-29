@@ -7,6 +7,7 @@ import {
   useRuntimeConfig,
 } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
+import { joinURL } from 'ufo'
 import { isTrmnlSide } from '../shared/size'
 import type { RenderedTrmnlScreen } from './render/screen'
 
@@ -133,5 +134,6 @@ export function trmnlImageUrl(event: RequestEvent, filename: string, query: stri
       statusText: 'nuxt-trmnl: the image route is off (`trmnl.imagePath: false`)',
     })
   const { origin } = getRequestURL(event, { xForwardedHost: true, xForwardedProto: true })
-  return `${origin}${imagePath}/${filename}.png?${query}`
+  const { baseURL } = useRuntimeConfig().app
+  return `${joinURL(origin, baseURL, imagePath, `${filename}.png`)}?${query}`
 }
