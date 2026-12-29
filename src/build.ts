@@ -1,4 +1,4 @@
-import { relative } from 'node:path'
+import { join, relative } from 'node:path'
 import type { Nuxt } from '@nuxt/schema'
 import type { Plugin } from 'vite'
 
@@ -8,15 +8,17 @@ const CSS_RE = /\.(?:css|less|sass|scss|styl|stylus|pcss|postcss|sss)(?:$|\?)/
 const CSS_SPECIFIER_RE = /\.(?:css|less|sass|scss|styl|stylus|pcss|postcss|sss)["'?]/
 // requests Vite answers with something else than a stylesheet
 const NOT_A_SHEET_RE = /[?&](?:raw|url|inline|direct|worker|sharedworker)\b/
+const ALIAS_RE = /^([~@]{1,2})\/(.*)$/
+const CSS_ALIAS_RE = /(?<=["'(])[~@]{1,2}\/[^"')]*/g
 
 const normalize = (path: string) => path.replace(/\\/g, '/')
 const isSheet = (id: string) => CSS_RE.test(id) && !NOT_A_SHEET_RE.test(id)
 
 export interface ScreenEnvironmentOptions {
-  /** Absolute path of the screens directory. */
-  dir: string
-  /** Lists the screen files. Called again whenever the virtual module is invalidated. */
-  scan: () => string[]
+  /** Absolute paths of the screens directories. */
+  dirs: string[]
+  /** Maps screen names to their files. Called again whenever the virtual module is invalidated. */
+  scan: () => Map<string, string>
   /** Module evaluated in the environment: renders a screen to HTML and CSS. */
   entry: string
   /** Module holding the CSS registry. */
@@ -33,6 +35,7 @@ export interface ScreenEnvironmentOptions {
 export function screenEnvironmentPlugins(nuxt: Nuxt, options: ScreenEnvironmentOptions): Plugin[] {
   const isScreenEnvironment = (environment: { name: string }) => environment.name === ENVIRONMENT
   const sheets = new Map<string, string>()
+  const resolveLayerAlias = layerAliasResolver(nuxt)
 
   return [
     {
@@ -80,26 +83,42 @@ export function screenEnvironmentPlugins(nuxt: Nuxt, options: ScreenEnvironmentO
         if (id !== `\0${SCREENS_ID}`) return
         return [
           'export const screens = {',
-          ...options
-            .scan()
-            .map(
-              (file) =>
-                `  ${JSON.stringify(file.slice(0, -4))}: () => import(${JSON.stringify(`${options.dir}/${file}`)}),`,
-            ),
+          ...[...options.scan()].map(
+            ([name, file]) => `  ${JSON.stringify(name)}: () => import(${JSON.stringify(file)}),`,
+          ),
           '}',
         ].join('\n')
       },
       // a screen was added or removed
       configureServer(server) {
         const invalidate = (file: string) => {
-          if (!normalize(file).startsWith(`${options.dir}/`) || !file.endsWith('.vue')) return
+          if (!file.endsWith('.vue')) return
+          if (!options.dirs.some((dir) => normalize(file).startsWith(`${dir}/`))) return
           const graph = server.environments[ENVIRONMENT]?.moduleGraph
           const mod = graph?.getModuleById(`\0${SCREENS_ID}`)
           if (mod) graph!.invalidateModule(mod)
         }
         // Vite only watches its root, which is the app's source directory
-        server.watcher.add(options.dir)
+        server.watcher.add(options.dirs)
         server.watcher.on('add', invalidate).on('unlink', invalidate)
+      },
+    },
+    {
+      // Nuxt only does this for the files of a layer's source directory: `screens/` is next to `app/`.
+      name: 'nuxt-trmnl:layer-aliases',
+      enforce: 'pre',
+      applyToEnvironment: isScreenEnvironment,
+      resolveId: {
+        order: 'pre',
+        handler(id, importer) {
+          const path = importer && resolveLayerAlias(id, importer)
+          if (path) return this.resolve(path, importer, { skipSelf: true })
+        },
+      },
+      transform(code, id) {
+        if (!CSS_RE.test(id)) return
+        const resolved = code.replace(CSS_ALIAS_RE, (path) => resolveLayerAlias(path, id) ?? path)
+        if (resolved !== code) return { code: resolved, map: null }
       },
     },
     {
@@ -158,4 +177,31 @@ export function screenEnvironmentPlugins(nuxt: Nuxt, options: ScreenEnvironmentO
       },
     },
   ]
+}
+
+function layerAliasResolver(nuxt: Nuxt) {
+  const layers = nuxt.options._layers
+    .map((layer) => {
+      const { rootDir, srcDir = rootDir, alias } = layer.config
+      const aliases: Record<string, string> = {
+        '~': alias?.['~'] || srcDir,
+        '@': alias?.['@'] || srcDir,
+        '~~': alias?.['~~'] || rootDir,
+        '@@': alias?.['@@'] || rootDir,
+      }
+      return {
+        root: `${normalize(rootDir).replace(/\/$/, '')}/`,
+        aliases,
+        isApp: rootDir === nuxt.options.rootDir,
+      }
+    })
+    .sort((a, b) => b.root.length - a.root.length)
+
+  return (id: string, importer: string) => {
+    const [, alias, path] = ALIAS_RE.exec(id) || []
+    if (!alias || nuxt.options.experimental.localLayerAliases === false) return
+    const layer = layers.find(({ root }) => normalize(importer).startsWith(root))
+    const dir = layer && !layer.isApp && layer.aliases[alias]
+    return dir ? normalize(join(dir, path!)) : undefined
+  }
 }

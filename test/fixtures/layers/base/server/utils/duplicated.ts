@@ -1,0 +1,1 @@
+export const getDuplicated = () => 'layer'

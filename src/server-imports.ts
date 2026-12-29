@@ -1,4 +1,4 @@
-import { createUnimport } from 'unimport'
+import { createUnimport, scanDirExports } from 'unimport'
 import type { Import, Unimport, UnimportOptions } from 'unimport'
 import type { Plugin, ViteDevServer } from 'vite'
 import { ENVIRONMENT } from './build'
@@ -17,8 +17,10 @@ export type ServerImportsOptions = Pick<
 > & { autoImport?: boolean }
 
 export interface ServerImportsContext {
-  /** Absolute path of the screens directory. */
-  dir: string
+  /** Absolute paths of the screens directories. */
+  dirs: string[]
+  /** Absolute paths of the layer roots, by priority. */
+  layers: string[]
   dev: boolean
 }
 
@@ -28,6 +30,9 @@ export interface ServerImportsContext {
  */
 export function createServerImports(context: ServerImportsContext) {
   let source: Unimport | undefined
+  let scan = async (): Promise<Import[]> => []
+  let scanned: Import[] = []
+  let refreshing = Promise.resolve(false)
   let injector: Unimport | undefined
   let screenInjector: Unimport | undefined
   let synced: Promise<void> | undefined
@@ -36,11 +41,31 @@ export function createServerImports(context: ServerImportsContext) {
   let appNames = async () => new Set<string>()
   let vite: ViteDevServer | undefined
 
-  const names = async () => {
-    if (!source) return []
-    const all = (await source.getImports()).filter((i) => !i.type && !i.disabled)
-    return [...new Set(all.map((i) => i.as ?? i.name))]
+  const available = async () =>
+    ((await source?.getImports()) || []).filter((i) => !i.type && !i.disabled)
+
+  const names = async () => [...new Set((await available()).map((i) => i.as ?? i.name))]
+
+  const signature = async () => (await available()).map((i) => `${i.as ?? i.name}:${i.from}`).join()
+
+  // the first layer wins, as in Nuxt: unimport gives all it scans the same priority
+  const priorities = context.layers
+    .map((root, index) => [`${root.replace(/\/$/, '')}/`, -index] as const)
+    .sort(([a], [b]) => b.length - a.length)
+
+  // replaced in one go: a reader never sees imports that are missing or have no priority
+  const update = async () => {
+    const imports = await scan()
+    for (const i of imports) {
+      const priority = priorities.find(([root]) => normalize(i.from).startsWith(root))?.[1]
+      if (priority) i.priority ||= priority
+    }
+    scanned = imports
+    await source?.modifyDynamicImports(() => imports)
   }
+
+  const isScanned = (file: string) =>
+    importDirs.some((dir) => normalize(file).startsWith(`${dir}/`))
 
   // read on first use: the app's auto-imports are only all known once the build starts
   const sync = () =>
@@ -54,8 +79,7 @@ export function createServerImports(context: ServerImportsContext) {
   const invalidate = () => {
     synced = undefined
     const graph = vite?.environments[ENVIRONMENT]?.moduleGraph
-    const mod = graph?.getModuleById(`\0${VIRTUAL_ID}`)
-    if (mod) graph!.invalidateModule(mod)
+    graph?.invalidateAll()
   }
 
   const inject = async (unimport: Unimport | undefined, code: string, id: string) => {
@@ -105,7 +129,8 @@ export function createServerImports(context: ServerImportsContext) {
       applyToEnvironment: isScreenEnvironment,
       transform(code, id) {
         const [file, query] = normalize(id).split('?') as [string, string | undefined]
-        if (!file.startsWith(`${context.dir}/`) || !file.endsWith('.vue')) return
+        if (!file.endsWith('.vue')) return
+        if (!context.dirs.some((dir) => file.startsWith(`${dir}/`))) return
         if (query && !/\btype=(?:script|template)\b/.test(query)) return
         return inject(screenInjector, code, id)
       },
@@ -124,12 +149,11 @@ export function createServerImports(context: ServerImportsContext) {
       source = createUnimport({
         presets: options.presets,
         imports: options.imports,
-        dirs: options.dirs,
-        dirsScanOptions: options.dirsScanOptions,
       })
       injector = createUnimport({ imports: [] })
       screenInjector = createUnimport({ imports: [], addons: { vueTemplate: true } })
-      await source.init()
+      scan = () => scanDirExports(options.dirs || [], options.dirsScanOptions)
+      await update()
     },
     /** The app's auto-imports: they keep their name in a screen, and in its types. */
     useAppImports(getImports: () => Promise<Import[]>) {
@@ -140,14 +164,21 @@ export function createServerImports(context: ServerImportsContext) {
      * Resolves to `true` when that changed what the server auto-imports.
      */
     async refresh(path: string) {
-      const file = normalize(path)
-      if (!source || !importDirs.some((dir) => file.startsWith(`${dir}/`))) return false
-      const before = (await names()).join()
-      source.clearDynamicImports()
-      await source.init()
-      if ((await names()).join() === before) return false
-      invalidate()
-      return true
+      if (!source || !isScanned(path)) return false
+      const run = async () => {
+        const before = await signature()
+        await update()
+        if ((await signature()) === before) return false
+        invalidate()
+        return true
+      }
+      return (refreshing = refreshing.then(run, run))
+    },
+    async updateNitro(unimport: Unimport | undefined) {
+      await unimport?.modifyDynamicImports((imports) => [
+        ...imports.filter((i) => !isScanned(i.from)),
+        ...scanned.map((i) => ({ ...i })),
+      ])
     },
     /** Global declarations of the server auto-imports a screen can use. */
     async declarations(resolvePath: (i: Import) => string | undefined) {
