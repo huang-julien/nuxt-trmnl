@@ -1,6 +1,6 @@
 {
   "name": "nuxt-trmnl",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Render Vue components to TRMNL e-ink screens from a Nuxt server, without a headless browser",
   "repository": "huang-julien/nuxt-trmnl",
   "license": "MIT",

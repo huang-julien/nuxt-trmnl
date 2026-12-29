@@ -1,6 +1,22 @@
 # Changelog
 
 
+## v0.1.2
+
+[compare changes](https://github.com/huang-julien/nuxt-trmnl/compare/v0.1.1...v0.1.2)
+
+### 🩹 Fixes
+
+- Handle public assets for nitro 3 ([0a39dfd](https://github.com/huang-julien/nuxt-trmnl/commit/0a39dfd))
+
+### 📖 Documentation
+
+- Add GH pages docs ([#3](https://github.com/huang-julien/nuxt-trmnl/pull/3))
+
+### ❤️ Contributors
+
+- Julien Huang ([@huang-julien](https://github.com/huang-julien))
+
 ## v0.1.1
 
 [compare changes](https://github.com/huang-julien/nuxt-trmnl/compare/v0.1.0...v0.1.1)
