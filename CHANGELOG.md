@@ -1,6 +1,22 @@
 # Changelog
 
 
+## v0.1.1
+
+[compare changes](https://github.com/huang-julien/nuxt-trmnl/compare/v0.1.0...v0.1.1)
+
+### 🚀 Enhancements
+
+- Support custom device key ([a871c9a](https://github.com/huang-julien/nuxt-trmnl/commit/a871c9a))
+
+### 🩹 Fixes
+
+- Support public assets ([938ecc1](https://github.com/huang-julien/nuxt-trmnl/commit/938ecc1))
+
+### ❤️ Contributors
+
+- Julien Huang ([@huang-julien](https://github.com/huang-julien))
+
 ## v0.1.0
 
 
