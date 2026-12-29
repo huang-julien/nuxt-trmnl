@@ -1,7 +1,7 @@
 import { defineHandler } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
 import { readTrmnlDeviceWithKey, trmnlConfig } from '../device'
-import type { TrmnlDevice } from '../device'
+import type { TrmnlDevice, TrmnlDeviceKeyOptions } from '../device'
 import { signTrmnlScreenImage } from '../render/image'
 import { renderTrmnlScreenOrError } from '../render/screen'
 
@@ -39,9 +39,12 @@ const IMAGE_URL_LIFETIME = 300
  * The call the TRMNL firmware makes for its next image.
  * Export it from `server/api/display.get.ts`. The callback picks the screen each device shows.
  */
-export function defineTrmnlDisplayHandler(callback: TrmnlDisplayCallback) {
+export function defineTrmnlDisplayHandler(
+  callback: TrmnlDisplayCallback,
+  { verifyKey }: TrmnlDeviceKeyOptions = {},
+) {
   return defineHandler(async (event) => {
-    const device = await readTrmnlDeviceWithKey(event)
+    const device = await readTrmnlDeviceWithKey(event, verifyKey)
     // 202 is "not registered" to the firmware. 500 would make it erase its Wi-Fi settings.
     if (!device) return { status: 202 }
 

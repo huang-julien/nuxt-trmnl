@@ -1,5 +1,5 @@
 import type { RequestEvent } from 'nuxt/server'
-import { same, sign, trmnlImageName, trmnlImageUrl } from '../device'
+import { isSameTrmnlApiKey, sign, trmnlImageName, trmnlImageUrl } from '../device'
 import { renderTrmnlScreenOrError } from './screen'
 import type { RenderedTrmnlScreen } from './screen'
 import type { TrmnlScreenImageQuery } from '../schema/image'
@@ -68,7 +68,7 @@ export async function renderTrmnlSignedScreen(
 ): Promise<RenderedTrmnlScreen | null> {
   if (!(Number(values.exp) > Date.now() / 1000)) return null
   const query = new URLSearchParams(values)
-  if (!same(values.sig, await sign('screen', payload(filename, query)))) return null
+  if (!isSameTrmnlApiKey(values.sig, await sign('screen', payload(filename, query)))) return null
 
   const cached = rendered.get(values.sig)
   if (cached) return cached

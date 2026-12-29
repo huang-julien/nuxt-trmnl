@@ -254,6 +254,9 @@ export default defineNuxtModule<ModuleOptions>({
         from: resolver.resolve('./runtime/server/handler/display'),
       },
       { name: 'defineTrmnlLogHandler', from: resolver.resolve('./runtime/server/handler/log') },
+      { name: 'createTrmnlApiKey', from: resolver.resolve('./runtime/server/device') },
+      { name: 'deriveTrmnlApiKey', from: resolver.resolve('./runtime/server/device') },
+      { name: 'isSameTrmnlApiKey', from: resolver.resolve('./runtime/server/device') },
       { name: 'nextTrmnlPlaylistScreen', from: resolver.resolve('./runtime/server/playlist') },
       {
         name: 'defineTrmnlAliasHandler',

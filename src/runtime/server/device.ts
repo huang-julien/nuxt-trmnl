@@ -8,6 +8,7 @@ import {
 } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
 import { joinURL } from 'ufo'
+import { getRandomValues, subtle } from 'uncrypto'
 import { isTrmnlSide } from '../shared/size'
 import type { RenderedTrmnlScreen } from './render/screen'
 
@@ -26,6 +27,20 @@ export interface TrmnlDevice {
   headers: Record<string, string>
 }
 
+/**
+ * @return {boolean | Promise<boolean>} Whether the key is valid.
+ */
+export type TrmnlVerifyKeyCallback = (
+  event: RequestEvent,
+  device: TrmnlDevice,
+  key: string,
+) => boolean | Promise<boolean>
+
+export interface TrmnlDeviceKeyOptions {
+  /** Checks the key a device sends, in place of the key the module derives. */
+  verifyKey?: TrmnlVerifyKeyCallback
+}
+
 interface TrmnlRuntimeConfig {
   refreshRate: number
   dashboardToken?: string
@@ -40,23 +55,29 @@ export const trmnlConfig = () =>
 const encoder = new TextEncoder()
 
 export async function sign(purpose: string, value: string) {
-  const key = await crypto.subtle.importKey(
+  const key = await subtle.importKey(
     'raw',
     encoder.encode(await deriveSecret(`nuxt-trmnl:${purpose}`)),
     { name: 'HMAC', hash: 'SHA-256' },
     false,
     ['sign'],
   )
-  const signature = new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(value)))
+  const signature = new Uint8Array(await subtle.sign('HMAC', key, encoder.encode(value)))
   return [...signature.subarray(0, 16)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
 /** Whether a secret that was sent is the one expected, in a time that does not depend on where they differ. */
-export function same(a: string, b: string) {
+export function isSameTrmnlApiKey(a: string, b: string): boolean {
   if (typeof a !== 'string' || typeof b !== 'string' || !a || !b) return false
   let diff = a.length ^ b.length
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i % (b.length || 1))
   return diff === 0
+}
+
+/** A random device key, to store and give to a device from the setup handler. */
+export function createTrmnlApiKey(): string {
+  const bytes = getRandomValues(new Uint8Array(16))
+  return [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
 const normalizeId = (id: string) => id.trim().toUpperCase()
@@ -74,7 +95,10 @@ const side = (value: string | undefined, fallback: number) => {
   return isTrmnlSide(parsed) ? parsed : fallback
 }
 
-export const trmnlApiKey = (id: string) => sign('device', normalizeId(id))
+/** The key the module derives for a device, from its MAC address and `NUXT_APP_SECRET`. */
+export function deriveTrmnlApiKey(id: string): Promise<string> {
+  return sign('device', normalizeId(id))
+}
 
 export async function trmnlFriendlyId(id: string) {
   return (await sign('friendly-id', normalizeId(id))).slice(0, 6).toUpperCase()
@@ -112,17 +136,31 @@ export async function readTrmnlDevice(event: RequestEvent): Promise<TrmnlDevice 
   })
 }
 
-/** Like `readTrmnlDevice`, and `null` as well unless `Access-Token` is the key the setup handler gave this device. */
-export async function readTrmnlDeviceWithKey(event: RequestEvent): Promise<TrmnlDevice | null> {
+/**
+ * Like `readTrmnlDevice`, and `null` as well unless `Access-Token` is the key of this device:
+ * the one `verifyKey` accepts, or the derived one without it.
+ */
+export async function readTrmnlDeviceWithKey(
+  event: RequestEvent,
+  verifyKey?: TrmnlVerifyKeyCallback,
+): Promise<TrmnlDevice | null> {
   const device = await readTrmnlDevice(event)
-  if (!device) return null
-  return same(getRequestHeader(event, 'access-token') || '', await trmnlApiKey(device.id))
-    ? device
-    : null
+  const key = getRequestHeader(event, 'access-token')
+  if (!device || !key) return null
+  if (!verifyKey) return isSameTrmnlApiKey(key, await deriveTrmnlApiKey(device.id)) ? device : null
+
+  try {
+    return (await verifyKey(event, device, key)) === true ? device : null
+  } catch (error) {
+    console.error(
+      `[nuxt-trmnl] ${device.id} is refused, \`verifyKey\` failed: ${error instanceof Error ? error.message : error}`,
+    )
+    return null
+  }
 }
 
 export async function trmnlImageName(image: RenderedTrmnlScreen) {
-  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', image.data))
+  const hash = new Uint8Array(await subtle.digest('SHA-256', image.data))
   return [...hash.subarray(0, 12)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 

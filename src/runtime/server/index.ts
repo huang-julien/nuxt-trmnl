@@ -3,7 +3,7 @@ export type { RenderTrmnlScreenOptions, RenderedTrmnlScreen } from './render/scr
 export type { TrmnlScreenError } from '../shared/error'
 export type { TrmnlScreenView, TrmnlView } from '../shared/view'
 export { defineTrmnlSetupHandler } from './handler/setup'
-export type { TrmnlSetupCallback } from './handler/setup'
+export type { TrmnlSetupAnswer, TrmnlSetupCallback } from './handler/setup'
 export { defineTrmnlDisplayHandler } from './handler/display'
 export type { TrmnlDisplayCallback, TrmnlDisplayScreen } from './handler/display'
 export { defineTrmnlLogHandler } from './handler/log'
@@ -13,7 +13,8 @@ export { defineTrmnlAliasHandler, defineTrmnlRedirectHandler } from './handler/d
 export type { TrmnlDashboardCallback, TrmnlDashboardScreen } from './handler/dashboard'
 export { fetchTrmnlCloudScreen } from './cloud'
 export type { FetchTrmnlCloudScreenOptions, TrmnlCloudScreen } from './cloud'
-export type { TrmnlDevice } from './device'
+export { createTrmnlApiKey, deriveTrmnlApiKey, isSameTrmnlApiKey } from './device'
+export type { TrmnlDevice, TrmnlDeviceKeyOptions, TrmnlVerifyKeyCallback } from './device'
 export type {
   TrmnlPlaylistCloud,
   TrmnlPlaylistItem,
