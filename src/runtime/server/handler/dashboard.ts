@@ -1,6 +1,6 @@
 import { createError, defineHandler, getValidatedQuery } from 'nuxt/server'
 import type { RequestEvent } from 'nuxt/server'
-import { same, trmnlConfig } from '../device'
+import { isSameTrmnlApiKey, trmnlConfig } from '../device'
 import { signTrmnlScreenImage } from '../render/image'
 import { renderTrmnlScreenOrError } from '../render/screen'
 import { TrmnlImageResponse } from '../render/TrmnlImageResponse'
@@ -47,7 +47,7 @@ async function resolve(
   }
   const { token } = await getValidatedQuery(event, trmnlDashboardQuerySchema, { onError: notFound })
 
-  if (!same(token, String(dashboardToken))) throw createError({ status: 404 })
+  if (!isSameTrmnlApiKey(token, String(dashboardToken))) throw createError({ status: 404 })
 
   const result = await callback(event)
   if (!result) throw createError({ status: 404 })

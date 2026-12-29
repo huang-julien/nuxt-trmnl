@@ -20,7 +20,7 @@ Bring Your Own Server (BYOS) for your TRMNL e-ink screen with a Nuxt server, and
 
 - Nuxt 4: set `experimental.viteEnvironmentApi: true` in your `nuxt.config`. The module throws at startup without it.
 - Nuxt 5: nothing to set, the Vite Environment API is always on.
-- In production: set `NUXT_APP_SECRET`, 32 characters or more. Device keys and image URLs are signed with it.
+- In production: set `NUXT_APP_SECRET`, 32 characters or more. Image URLs, and the device keys the module derives, are signed with it.
 
 ## Quick Setup
 
@@ -278,7 +278,7 @@ export default defineTrmnlSetupHandler((event, device) => {
 })
 ```
 
-The setup callback is required, and a device is refused unless it returns `true` or a string.
+The setup callback is required, and a device is refused unless it returns `true`, a string or an object with [a key of your own](#custom-device-keys).
 
 #### Who can register
 
@@ -316,7 +316,7 @@ The display callback picks the screen: there is no default one. Return `false` t
 
 When the screen throws while it renders, the error is logged and the device shows an [error screen](#when-a-screen-throws) until the screen renders again.
 
-Check the device in the display handler as well, since a key is never taken back:
+Check the device in the display handler as well, since a key the module derives is never taken back:
 
 ```ts
 // server/api/display.get.ts
@@ -334,12 +334,128 @@ export default defineTrmnlLogHandler((event, device, logs) => {
 })
 ```
 
+The callback does not run for a request without the key of the device.
+
 ### 4. Point your device at your server
 
 Point the device at your server's URL when you set up its Wi-Fi. It registers, then asks for its first screen.
 
 - Do not end the URL with a slash: the firmware does not remove it, and would call `//api/setup`.
 - When you change the server URL of a device, it forgets its key and registers again.
+
+### Custom device keys
+
+By default, the module derives the key of a device from its MAC address and `NUXT_APP_SECRET`. That key never changes: you cannot take it back from one device, or give that device another one.
+
+To do so, give each device a key of your own. Return it from the setup callback, and check it in the display and log handlers with `verifyKey`:
+
+```ts
+// server/utils/device-keys.ts: the key of each device, by MAC address
+const storage = () => useStorage<{ apiKey: string }>('trmnl-keys')
+
+// `false` refuses a device that already has a key
+export async function pairDevice(id: string) {
+  if (await storage().hasItem(id)) return false
+  const answer = { apiKey: createTrmnlApiKey() }
+  await storage().setItem(id, answer)
+  return answer
+}
+
+export async function checkDeviceKey(id: string, key: string) {
+  const stored = await storage().getItem(id)
+  return isSameTrmnlApiKey(key, stored?.apiKey ?? '')
+}
+
+// its key is refused from now on
+export const revokeDevice = (id: string) => storage().removeItem(id)
+```
+
+```ts
+// server/api/setup.get.ts
+export default defineTrmnlSetupHandler(async (event, device) => {
+  if (process.env.TRMNL_SETUP_OPEN !== 'true' || !devices.includes(device.id)) return false
+  return pairDevice(device.id)
+})
+```
+
+```ts
+// server/api/display.get.ts
+export default defineTrmnlDisplayHandler(() => 'weather', {
+  verifyKey: (event, device, key) => checkDeviceKey(device.id, key),
+})
+```
+
+```ts
+// server/api/log.post.ts
+export default defineTrmnlLogHandler((event, device, logs) => console.log(device.id, logs), {
+  verifyKey: (event, device, key) => checkDeviceKey(device.id, key),
+})
+```
+
+- Set `verifyKey` on both handlers: one without it still accepts the derived key, and refuses yours.
+- Mount `trmnl-keys` on a persistent storage. Nitro keeps it in memory otherwise, and every device loses its key when the server restarts.
+- Store the key in an object, as here: the storage parses the values it reads, and a key made only of digits would come back as a number.
+- A device pairs once: `pairDevice()` refuses it while it has a stored key, so nobody can replace that key with the MAC address alone. To give a device another key, or when it forgot its own, call `revokeDevice()`, then let it register again.
+- To revoke a device for good, take its MAC address off the `devices` list as well. Otherwise it can pair again while setup is open, so [close it](#who-can-register) after pairing.
+
+#### Devices paired before
+
+A device that registered before you switched to custom keys still sends its derived key. To keep accepting it, fall back to `deriveTrmnlApiKey()` when it has no stored key:
+
+```ts
+// server/api/display.get.ts, and the same `verifyKey` in server/api/log.post.ts
+export default defineTrmnlDisplayHandler(() => 'weather', {
+  verifyKey: async (event, device, key) => {
+    const stored = await useStorage<{ apiKey: string }>('trmnl-keys').getItem(device.id)
+    return isSameTrmnlApiKey(key, stored?.apiKey ?? (await deriveTrmnlApiKey(device.id)))
+  },
+})
+```
+
+Such a device cannot be revoked until it is paired again. `revokeDevice()` also makes its derived key work again, so remove the fallback once every device has a key of its own.
+
+#### Types and helpers
+
+The setup callback returns a `TrmnlSetupAnswer`:
+
+```ts
+export interface TrmnlSetupAnswer {
+  /**
+   * Key the device is given, in place of the one the module derives.
+   *
+   * @remarks An empty string refuses the device.
+   */
+  apiKey: string
+  /** Text shown on the setup screen of the device. */
+  message?: string
+}
+```
+
+The second argument of `defineTrmnlDisplayHandler()` and `defineTrmnlLogHandler()` is a `TrmnlDeviceKeyOptions`:
+
+```ts
+/**
+ * @return {boolean | Promise<boolean>} Whether the key is valid.
+ */
+export type TrmnlVerifyKeyCallback = (
+  event: RequestEvent,
+  device: TrmnlDevice,
+  key: string,
+) => boolean | Promise<boolean>
+
+export interface TrmnlDeviceKeyOptions {
+  /** Checks the key a device sends, in place of the key the module derives. */
+  verifyKey?: TrmnlVerifyKeyCallback
+}
+```
+
+Only `true` accepts the device. When `verifyKey` throws, the error is logged and the device is refused. It is not called when the device sends no key.
+
+Three helpers are auto-imported on the server:
+
+- `createTrmnlApiKey()` makes a random key of 32 hexadecimal characters
+- `deriveTrmnlApiKey(id)` gives the key the module derives for a device
+- `isSameTrmnlApiKey(a, b)` compares two keys in constant time. It is `false` when one is empty.
 
 ### The `device` object
 
@@ -390,7 +506,7 @@ Two things to keep in mind:
 
 - **Pass what differs between devices as props.** An image is drawn again from its URL when your server no longer has it in memory, and that request is not the device's `/api/display` call. A screen that reads the device from the request would draw something else then.
 - **Keep props small.** They travel in the image URL, which the firmware limits to about 1000 characters. Pass ids, and let the screen fetch its data.
-- **Refuse a device in the display handler too.** Device keys are derived from the MAC address and `NUXT_APP_SECRET`, and nothing is stored. Refusing a device in the setup handler does not take back a key it already has.
+- **Refuse a device in the display handler too.** By default, device keys are derived from the MAC address and `NUXT_APP_SECRET`, and nothing is stored. Refusing a device in the setup handler does not take back a key it already has. To revoke a key, use [custom device keys](#custom-device-keys).
 
 If you need the image in a route of your own, `renderTrmnlScreen()` does steps 2 to 4:
 

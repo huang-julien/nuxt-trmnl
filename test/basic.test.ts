@@ -202,11 +202,42 @@ describe('ssr', async () => {
         $fetch<{ status: number; api_key?: string; message: string }>(`/setup-closed${query}`, {
           headers: { ID },
         })
-      for (const query of ['', '?answer=number', '?answer=empty']) {
+      for (const query of [
+        '',
+        '?answer=number',
+        '?answer=empty',
+        '?answer=no-key',
+        '?answer=empty-key',
+        '?answer=number-key',
+      ]) {
         const closed = await answer(query)
         expect([query, closed.status, closed.api_key]).toEqual([query, 404, undefined])
       }
       expect(await answer('?answer=text')).toMatchObject({ status: 200, message: 'Welcome' })
+      expect(await answer('?answer=key')).toMatchObject({
+        status: 200,
+        api_key: 'custom',
+        message: 'Welcome',
+      })
+    })
+
+    it('does not let a setup answer be cached', async () => {
+      for (const [path, id, status] of [
+        ['/api/setup', ID, 200],
+        ['/api/setup', '00:00:00:00:00:00', 404],
+        ['/api/setup', 'x', 404],
+        ['/setup-closed?answer=key', ID, 200],
+        ['/setup-closed?answer=empty-key', ID, 404],
+      ] as const) {
+        const response = await fetch(path, { headers: { ID: id } })
+        const answer = (await response.json()) as { status: number }
+        expect([path, id, answer.status, response.headers.get('cache-control')]).toEqual([
+          path,
+          id,
+          status,
+          'no-store',
+        ])
+      }
     })
 
     it('renders 800x480 when the device sends a size it cannot have', async () => {
@@ -422,6 +453,96 @@ describe('ssr', async () => {
       })
       expect(response.status).toBe(204)
       expect(await $fetch('/logs')).toEqual([`${ID} 1`])
+    })
+
+    describe('custom device keys', () => {
+      const pair = async () => {
+        const answer = await $fetch<{ status: number; api_key: string }>('/custom/setup', {
+          headers: { ID },
+        })
+        expect(answer.status).toBe(200)
+        return answer.api_key
+      }
+      const display = (key?: string, id = ID) =>
+        $fetch<{ status: number; image_url?: string }>('/custom/display', {
+          headers: { ID: id, ...(key !== undefined && { 'Access-Token': key }) },
+        })
+      const log = (message: string, key?: string) =>
+        fetch('/custom/log', {
+          method: 'POST',
+          headers: {
+            ID,
+            ...(key && { 'Access-Token': key }),
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({ logs: [{ message }] }),
+        })
+
+      it('gives the device the key of the setup callback', async () => {
+        const key = await pair()
+        expect(key).toMatch(/^[0-9a-f]{32}$/)
+        expect(key).not.toBe((await setup()).api_key)
+      })
+
+      it('answers the default message when the setup callback gives a key only', async () => {
+        const answer = await $fetch<{ message: string }>('/custom/setup', { headers: { ID } })
+        expect(answer.message).toBe('Device registered')
+      })
+
+      it('derives the key the default setup gives', async () => {
+        const { key } = await $fetch<{ key: string }>('/custom/derived', { headers: { ID } })
+        expect(key).toBe((await setup()).api_key)
+      })
+
+      it('answers /display to the custom key only', async () => {
+        const key = await pair()
+        const shown = await display(key)
+        expect(shown.status).toBe(0)
+        expect(shown.image_url).toBeTruthy()
+
+        const derived = (await setup()).api_key
+        for (const refused of [derived, 'nope', '', undefined])
+          expect([refused, await display(refused)]).toEqual([refused, { status: 202 }])
+      })
+
+      it('refuses the old key once the device has a new one', async () => {
+        const old = await pair()
+        expect((await display(old)).status).toBe(0)
+        const key = await pair()
+        expect(key).not.toBe(old)
+        expect(await display(old)).toEqual({ status: 202 })
+        expect((await display(key)).status).toBe(0)
+      })
+
+      it('refuses the device when `verifyKey` throws, rejects or does not return `true`', async () => {
+        await pair()
+        for (const key of ['throws', 'rejects', 'truthy'])
+          expect([key, await display(key)]).toEqual([key, { status: 202 }])
+      })
+
+      it('refuses a device that was never paired', async () => {
+        const key = await pair()
+        expect(await display(key, '11:22:33:44:55:66')).toEqual({ status: 202 })
+      })
+
+      it('refuses a device once its key is revoked', async () => {
+        const key = await pair()
+        expect((await display(key)).status).toBe(0)
+        expect(await $fetch('/custom/revoke', { headers: { ID } })).toEqual({ revoked: true })
+        expect(await display(key)).toEqual({ status: 202 })
+        expect((await log('revoked', key)).status).toBe(204)
+        expect(await $fetch('/custom/logs')).not.toContain('revoked')
+      })
+
+      it('gives the logs of the custom key only to the callback', async () => {
+        const key = await pair()
+        const derived = (await setup()).api_key
+        for (const sent of [derived, 'nope', 'throws', 'rejects', undefined, key]) {
+          const response = await log(sent ?? 'missing', sent)
+          expect([sent, response.status]).toEqual([sent, 204])
+        }
+        expect(await $fetch('/custom/logs')).toEqual([key])
+      })
     })
   })
 
