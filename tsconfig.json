@@ -6,6 +6,8 @@
     "node_modules",
     "playground",
     "test/fixtures/basic/screens/auto.vue",
-    "test/fixtures/basic/server/utils"
+    "test/fixtures/basic/server/utils",
+    "test/fixtures/layers/base/screens/duplicated.vue",
+    "test/fixtures/layers/base/screens/uses.vue"
   ]
 }

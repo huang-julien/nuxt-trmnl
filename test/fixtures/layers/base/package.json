@@ -1,0 +1,6 @@
+{
+  "private": true,
+  "name": "layers-base",
+  "type": "module",
+  "main": "./nuxt.config.ts"
+}

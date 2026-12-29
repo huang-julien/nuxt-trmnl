@@ -1,7 +1,8 @@
 import { existsSync, readdirSync } from 'node:fs'
-import { isAbsolute, relative } from 'node:path'
+import { isAbsolute, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { resolveModulePath } from 'exsolve'
+import type { Nuxt } from '@nuxt/schema'
 import type { Plugin } from 'vite'
 import {
   addComponent,
@@ -35,7 +36,7 @@ export type { TrmnlScreenView, TrmnlView } from './runtime/shared/view'
 
 export interface ModuleOptions {
   /**
-   * Directory scanned for screens, relative to the project root.
+   * Directory scanned for screens, relative to the root of the app and of each layer it extends.
    * Screens are compiled in a Vite environment of their own.
    * @default 'screens'
    */
@@ -95,24 +96,25 @@ export default defineNuxtModule<ModuleOptions>({
     }
 
     const resolver = createResolver(import.meta.url)
-    const dir = normalize(resolver.resolve(nuxt.options.rootDir, options.dir))
+    const dirs = screenDirs(nuxt, options.dir)
     const outDir = normalize(resolver.resolve(nuxt.options.buildDir, 'dist/trmnl'))
     const entry = normalize(resolver.resolve('./runtime/screens/entry'))
 
     const cssRegistry = normalize(resolver.resolve('./runtime/shared/css'))
 
-    const scan = () =>
-      existsSync(dir) ? readdirSync(dir).filter((file) => file.endsWith('.vue')) : []
-
     const plugins = screenEnvironmentPlugins(nuxt, {
-      dir,
-      scan,
+      dirs,
+      scan: () => scanScreens(dirs),
       entry,
       cssRegistry,
       outDir,
     })
 
-    const serverImports = createServerImports({ dir, dev: nuxt.options.dev })
+    const serverImports = createServerImports({
+      dirs,
+      layers: nuxt.options._layers.map((layer) => normalize(layer.config.rootDir)),
+      dev: nuxt.options.dev,
+    })
     plugins.push(...serverImports.plugins)
     let reloadServer = async () => {}
     let publicAssets: PublicAssetsDir[] = []
@@ -120,10 +122,12 @@ export default defineNuxtModule<ModuleOptions>({
     nuxt.hook('nitro:init', (nitro) => {
       publicAssets = nitro.options.publicAssets
       publicAssetsModule = publicAssetsContents(nuxt.options._nitroMajor === 3, nitro.options)
-      reloadServer = () =>
-        (nitro.hooks.callHook as (name: string) => Promise<void>)(
+      reloadServer = async () => {
+        await serverImports.updateNitro(nitro.unimport)
+        await (nitro.hooks.callHook as (name: string) => Promise<void>)(
           nuxt.options._nitroMajor === 3 ? 'build:reload' : 'rollup:reload',
         )
+      }
       return serverImports.use(nitro.options.imports, nitro.options.scanDirs)
     })
     nuxt.hook('imports:context', (context) => serverImports.useAppImports(context.getImports))
@@ -170,7 +174,7 @@ export default defineNuxtModule<ModuleOptions>({
       const buildDir = nuxt.options.buildDir
       tsConfig.include ||= []
       tsConfig.include.push(
-        normalize(relative(buildDir, `${dir}/**/*`)),
+        ...dirs.map((dir) => normalize(relative(buildDir, `${dir}/**/*`))),
         normalize(relative(buildDir, types.dst)),
       )
     })
@@ -312,6 +316,28 @@ export default defineNuxtModule<ModuleOptions>({
     }
   },
 })
+
+function screenDirs(nuxt: Nuxt, appDir: string) {
+  const { rootDir, _layers } = nuxt.options
+  const dirs = _layers.map(({ config }) => {
+    const own = (config as { trmnl?: Partial<ModuleOptions> }).trmnl?.dir
+    return normalize(resolve(config.rootDir, (config.rootDir !== rootDir && own) || appDir))
+  })
+  return [...new Set(dirs)]
+}
+
+function scanScreens(dirs: string[]) {
+  // the last entry of a name wins: the app's directory goes last
+  return new Map(
+    dirs
+      .toReversed()
+      .flatMap((dir) =>
+        (existsSync(dir) ? readdirSync(dir) : [])
+          .filter((file) => file.endsWith('.vue'))
+          .map((file) => [file.slice(0, -4), `${dir}/${file}`] as const),
+      ),
+  )
+}
 
 function publicAssetsContents(
   isNitro3: boolean,
