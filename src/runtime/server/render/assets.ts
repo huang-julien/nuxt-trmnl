@@ -1,10 +1,11 @@
 // @ts-expect-error resolved by the module: the public assets of the Nitro build
-import { getAsset, readAsset } from '#trmnl/public-assets'
+import { baseURL, manifest, readAsset } from '#trmnl/public-assets'
 import { useRuntimeConfig } from 'nuxt/server'
+import { joinURL } from 'ufo'
 import type { ReadAsset } from '../../shared/raster'
 import { publicPath } from '../../shared/path'
 
 export const readTrmnlAsset: ReadAsset = async (url) => {
-  const path = publicPath(url, useRuntimeConfig().app.baseURL)
-  return getAsset(path) ? readAsset(path) : undefined
+  const id = joinURL(baseURL, publicPath(url, useRuntimeConfig().app.baseURL))
+  return manifest[id] ? readAsset(id) : undefined
 }

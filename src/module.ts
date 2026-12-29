@@ -116,8 +116,10 @@ export default defineNuxtModule<ModuleOptions>({
     plugins.push(...serverImports.plugins)
     let reloadServer = async () => {}
     let publicAssets: PublicAssetsDir[] = []
+    let publicAssetsModule = ''
     nuxt.hook('nitro:init', (nitro) => {
       publicAssets = nitro.options.publicAssets
+      publicAssetsModule = publicAssetsContents(nuxt.options._nitroMajor === 3, nitro.options)
       reloadServer = () =>
         (nitro.hooks.callHook as (name: string) => Promise<void>)(
           nuxt.options._nitroMajor === 3 ? 'build:reload' : 'rollup:reload',
@@ -208,10 +210,11 @@ export default defineNuxtModule<ModuleOptions>({
     } else {
       nuxt.options.nitro.alias['#trmnl/screens'] = `${outDir}/screens.mjs`
       nuxt.options.nitro.alias['#trmnl/assets'] = resolver.resolve('./runtime/server/render/assets')
-      nuxt.options.nitro.alias['#trmnl/public-assets'] =
-        nuxt.options._nitroMajor === 3
-          ? '#nitro/virtual/public-assets'
-          : '#nitro-internal-virtual/public-assets'
+
+      addServerTemplate({
+        filename: '#trmnl/public-assets',
+        getContents: () => publicAssetsModule,
+      })
     }
 
     ;((nuxt as unknown as { _appServerEnvironments?: Set<string> })._appServerEnvironments ??=
@@ -309,3 +312,22 @@ export default defineNuxtModule<ModuleOptions>({
     }
   },
 })
+
+function publicAssetsContents(
+  isNitro3: boolean,
+  { baseURL, serveStatic }: { baseURL: string; serveStatic?: unknown },
+) {
+  if (isNitro3 && !serveStatic) {
+    return [
+      'export const manifest = {}',
+      'export const readAsset = () => undefined',
+      'export const baseURL = "/"',
+    ].join('\n')
+  }
+  const prefix = isNitro3 ? '#nitro/virtual' : '#nitro-internal-virtual'
+  return [
+    `export { default as manifest } from '${prefix}/public-assets-data'`,
+    `export { readAsset } from '${prefix}/public-assets'`,
+    `export const baseURL = ${JSON.stringify(isNitro3 ? baseURL : '/')}`,
+  ].join('\n')
+}

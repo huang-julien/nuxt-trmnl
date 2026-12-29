@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
 import { setup, url } from '@nuxt/test-utils/e2e'
+import { centrePixel } from './utils'
 
 const ID = 'AA:BB:CC:DD:EE:FF'
 const token = 'dashboard-secret'
@@ -35,5 +36,9 @@ describe.each([
     const redirect = await (await get(`${base}/redirect?token=${token}`)).json()
     const path = `${base}/trmnl-images/${redirect.filename}.png`
     expect(await served(redirect.url)).toEqual([path, 200, 'image/png'])
+  })
+
+  it('draws a picture of public/', async () => {
+    expect(await centrePixel(await get(`${base}/png?screen=image-public`))).toBe('black')
   })
 })
