@@ -25,6 +25,8 @@ describe('dev', async () => {
 
   it('draws a screen without the picture that does not exist', async () => {
     expect(await centre('image-missing')).toBe('white')
+  })
+
   it('sets `import.meta.trmnl` in a screen render only', async () => {
     const text = async (path: string) => (await fetch(path)).text()
     expect(await text('/__trmnl__/flag.html')).toContain('FLAG[IN_SCREEN_MARKER:true:true]')
