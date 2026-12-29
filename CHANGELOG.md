@@ -1,6 +1,18 @@
 # Changelog
 
 
+## v0.1.3
+
+[compare changes](https://github.com/huang-julien/nuxt-trmnl/compare/v0.1.2...v0.1.3)
+
+### 🚀 Enhancements
+
+- Support screens in nuxt layers ([#4](https://github.com/huang-julien/nuxt-trmnl/pull/4))
+
+### ❤️ Contributors
+
+- Julien Huang ([@huang-julien](https://github.com/huang-julien))
+
 ## v0.1.2
 
 [compare changes](https://github.com/huang-julien/nuxt-trmnl/compare/v0.1.1...v0.1.2)
